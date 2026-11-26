@@ -1,0 +1,21 @@
+{
+  "name": "goplay-backend",
+  "version": "1.0.0",
+  "description": "Backend REST API for GoPlay graduation project — AI-powered offline quests app for kids (Node.js, Express, PostgreSQL, Prisma).",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/youssefhebish27/goplay-backend.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/youssefhebish27/goplay-backend/issues"
+  },
+  "homepage": "https://github.com/youssefhebish27/goplay-backend#readme"
+}
