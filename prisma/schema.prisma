@@ -1,0 +1,168 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// 1. Parent Account
+model Parent {
+  id            Int            @id @default(autoincrement())
+  fullName      String
+  email         String         @unique
+  passwordHash  String?
+  googleId      String?        @unique
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  children      Child[]
+  rewards       Reward[]
+  notifications Notification[]
+}
+
+// 2. Child Profile
+model Child {
+  id             Int                @id @default(autoincrement())
+  parentId       Int
+  name           String
+  ageGroup       String
+  avatarUrl      String?
+  aiAutoSuggest  Boolean            @default(true)
+  pointsBalance  Int                @default(0)
+  xpCurrent      Int                @default(0)
+  currentLevel   Int                @default(1)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  parent         Parent             @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  pairings       DevicePairing[]
+  interests      ChildInterest[]
+  assignments    TaskAssignment[]
+  redemptions    RewardRedemption[]
+  notifications  Notification[]
+}
+
+// 3. Device Pairing (QR Code + 6-Digit OTP)
+model DevicePairing {
+  id         Int      @id @default(autoincrement())
+  childId    Int
+  otpCode    String   @unique
+  qrToken    String   @unique
+  isUsed     Boolean  @default(false)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  child      Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+}
+
+// 4. Task Categories
+model TaskCategory {
+  id          Int             @id @default(autoincrement())
+  name        String          @unique
+  iconUrl     String?
+  description String?
+
+  interests   ChildInterest[]
+  templates   TaskTemplate[]
+}
+
+// 5. Child Interests
+model ChildInterest {
+  childId    Int
+  categoryId Int
+
+  child      Child        @relation(fields: [childId], references: [id], onDelete: Cascade)
+  category   TaskCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([childId, categoryId])
+}
+
+// 6. Task Templates
+model TaskTemplate {
+  id              Int              @id @default(autoincrement())
+  categoryId      Int
+  title           String
+  description     String
+  ageGroup        String
+  basePoints      Int              @default(50)
+  estimatedMins   Int              @default(15)
+  requiresBefore  Boolean          @default(false)
+
+  category        TaskCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  assignments     TaskAssignment[]
+}
+
+// 7. Task Assignments
+model TaskAssignment {
+  id                Int           @id @default(autoincrement())
+  childId           Int
+  templateId        Int?
+  customTitle       String?
+  assignedBy        String        @default("Parent")
+  antiCheatItem     String
+  status            String        @default("Active")
+  beforePhotoUrl    String?
+  proofPhotoUrl     String?
+  aiDecision        String?
+  aiConfidenceScore Float?
+  aiReason          String?
+  pointsEarned      Int           @default(0)
+  bonusPoints       Int           @default(0)
+  parentMessage     String?
+  assignedAt        DateTime      @default(now())
+  completedAt       DateTime?
+
+  child             Child         @relation(fields: [childId], references: [id], onDelete: Cascade)
+  template          TaskTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+}
+
+// 8. Reward Shop Items
+model Reward {
+  id          Int                @id @default(autoincrement())
+  parentId    Int
+  title       String
+  description String?
+  pointsCost  Int
+  iconUrl     String?
+  isActive    Boolean            @default(true)
+  createdAt   DateTime           @default(now())
+
+  parent      Parent             @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  redemptions RewardRedemption[]
+}
+
+// 9. Reward Redemptions
+model RewardRedemption {
+  id          Int       @id @default(autoincrement())
+  rewardId    Int
+  childId     Int
+  pointsSpent Int
+  status      String    @default("Claimed")
+  claimedAt   DateTime  @default(now())
+  fulfilledAt DateTime?
+
+  reward      Reward    @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+  child       Child     @relation(fields: [childId], references: [id], onDelete: Cascade)
+}
+
+// 10. Notifications
+model Notification {
+  id        Int      @id @default(autoincrement())
+  parentId  Int?
+  childId   Int?
+  title     String
+  body      String
+  type      String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  parent    Parent?  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  child     Child?   @relation(fields: [childId], references: [id], onDelete: Cascade)
+}
