@@ -1,7 +1,6 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// GoPlay v2 — Term 1 Database Schema (Modules 0 -> 4)
+// 17 Models: 13 Backend A + 4 Backend B
+// Term 2 will add: MissionTemplate, SecretItem, Mission, Submission, PointTransaction, Redemption, ChildMessage
 
 generator client {
   provider = "prisma-client"
@@ -12,157 +11,266 @@ datasource db {
   provider = "postgresql"
 }
 
-// 1. Parent Account
+// ==========================================
+// ENUMS (Term 1)
+// ==========================================
+
+enum Lang {
+  EN
+  AR
+}
+
+enum AgeGroup {
+  A6_7
+  A8_9
+  A10_11
+  A12_13
+}
+
+enum Weekday {
+  SUN
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+}
+
+enum DeviceEventType {
+  CLOCK_CHANGE
+  HEARTBEAT_GAP
+  PERMISSION_LOST
+  FORCE_STOP
+  PIN_FAIL
+}
+
+// ==========================================
+// BACKEND A — FAMILY & AUTH (4 Tables)
+// ==========================================
+
 model Parent {
-  id            Int            @id @default(autoincrement())
-  fullName      String
-  email         String         @unique
-  passwordHash  String?
-  googleId      String?        @unique
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id                String   @id @default(uuid())
+  name              String
+  email             String   @unique
+  phone             String?
+  passwordHash      String?  // [FIX] Optional for Google Sign-In accounts
+  googleId          String?  @unique // [FIX] Added for POST /auth/google
+  pinHash           String?
+  language          Lang     @default(AR)
+  kidsCallMe        String?
+  notificationPrefs Json?    // { reviews, rewards, locks, dailySummary }
+  createdAt         DateTime @default(now())
 
-  children      Child[]
-  rewards       Reward[]
-  notifications Notification[]
+  children            Child[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[] // [FIX] Relation for cascade delete
+  pushTokens          PushToken[]
+  rewards             Reward[]
+  notifications       Notification[]
 }
 
-// 2. Child Profile
+model RefreshToken {
+  id        String    @id @default(uuid())
+  parentId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  parentId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  // [FIX] Added relation with Cascade delete
+  parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
+}
+
 model Child {
-  id             Int                @id @default(autoincrement())
-  parentId       Int
-  name           String
-  ageGroup       String
-  avatarUrl      String?
-  aiAutoSuggest  Boolean            @default(true)
-  pointsBalance  Int                @default(0)
-  xpCurrent      Int                @default(0)
-  currentLevel   Int                @default(1)
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  id            String   @id @default(uuid())
+  parentId      String
+  name          String
+  ageGroup      AgeGroup
+  interests     String[] // Category.key values
+  character     String   @default("k1_boy_yellow") // k1_boy_yellow ... k6_girl_purple
+  pointsBalance Int      @default(0)
+  createdAt     DateTime @default(now())
 
-  parent         Parent             @relation(fields: [parentId], references: [id], onDelete: Cascade)
-  pairings       DevicePairing[]
-  interests      ChildInterest[]
-  assignments    TaskAssignment[]
-  redemptions    RewardRedemption[]
-  notifications  Notification[]
+  parent       Parent        @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  devices      ChildDevice[]
+  pairingCodes PairingCode[] // [FIX] Relation for cascade delete
+  rule         ScreenRule?
+  schedules    Schedule[]
+  manualLock   ManualLock?
+  usageDays    UsageDay[]
+  bonusTimes   BonusTime[]
+
+  @@index([parentId])
 }
 
-// 3. Device Pairing (QR Code + 6-Digit OTP)
-model DevicePairing {
-  id         Int      @id @default(autoincrement())
-  childId    Int
-  otpCode    String   @unique
-  qrToken    String   @unique
-  isUsed     Boolean  @default(false)
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
+// ==========================================
+// BACKEND A — DEVICES & PROTECTION (3 Tables)
+// ==========================================
 
-  child      Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+model ChildDevice {
+  id                 String    @id @default(uuid())
+  childId            String
+  model              String
+  androidVersion     String?
+  fcmToken           String?
+  protectionOk       Boolean   @default(false)
+  missingPermissions String[]  @default([]) // [FIX] Needed for P-15 / P-15c
+  protectionOffSince DateTime? // [FIX] Needed for P-15c "since"
+  ackedPolicyVersion Int       @default(0)  // [FIX] Needed for P-15b "delivered" chip
+  lastSeenAt         DateTime?
+  pairedAt           DateTime  @default(now())
+  revokedAt          DateTime? // Unpaired -> token refused (401 DEVICE_REVOKED)
+
+  child  Child         @relation(fields: [childId], references: [id], onDelete: Cascade)
+  events DeviceEvent[]
 }
 
-// 4. Task Categories
-model TaskCategory {
-  id          Int             @id @default(autoincrement())
-  name        String          @unique
-  iconUrl     String?
-  description String?
+model PairingCode {
+  id        String    @id @default(uuid())
+  childId   String
+  code      String    // 6 digits
+  expiresAt DateTime  // +5 min
+  usedAt    DateTime?
 
-  interests   ChildInterest[]
-  templates   TaskTemplate[]
+  // [FIX] Added relation with Cascade delete
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@index([code])
 }
 
-// 5. Child Interests
-model ChildInterest {
-  childId    Int
-  categoryId Int
+model DeviceEvent {
+  id       String          @id @default(uuid())
+  deviceId String
+  type     DeviceEventType
+  detail   String?
+  at       DateTime        @default(now())
 
-  child      Child        @relation(fields: [childId], references: [id], onDelete: Cascade)
-  category   TaskCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-
-  @@id([childId, categoryId])
+  device ChildDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 }
 
-// 6. Task Templates
-model TaskTemplate {
-  id              Int              @id @default(autoincrement())
-  categoryId      Int
-  title           String
-  description     String
-  ageGroup        String
-  basePoints      Int              @default(50)
-  estimatedMins   Int              @default(15)
-  requiresBefore  Boolean          @default(false)
+// ==========================================
+// BACKEND A — SCREEN TIME & LOCKS (6 Tables)
+// ==========================================
 
-  category        TaskCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  assignments     TaskAssignment[]
+model ScreenRule {
+  childId            String  @id
+  schoolDayLimitMin  Int     @default(180)
+  weekendLimitMin    Int     @default(240)
+  missionsEarnTime   Boolean @default(true)
+  unlockMinutes      Int     @default(30)
+  maxEarnedPerDayMin Int     @default(60)
+  policyVersion      Int     @default(1) // +1 on ANY change affecting child phone
+
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
 }
 
-// 7. Task Assignments
-model TaskAssignment {
-  id                Int           @id @default(autoincrement())
-  childId           Int
-  templateId        Int?
-  customTitle       String?
-  assignedBy        String        @default("Parent")
-  antiCheatItem     String
-  status            String        @default("Active")
-  beforePhotoUrl    String?
-  proofPhotoUrl     String?
-  aiDecision        String?
-  aiConfidenceScore Float?
-  aiReason          String?
-  pointsEarned      Int           @default(0)
-  bonusPoints       Int           @default(0)
-  parentMessage     String?
-  assignedAt        DateTime      @default(now())
-  completedAt       DateTime?
+model Schedule {
+  id      String    @id @default(uuid())
+  childId String
+  name    String
+  icon    String?
+  days    Weekday[]
+  start   String    // "21:00" Cairo time
+  end     String    // "07:00" (can cross midnight)
+  enabled Boolean   @default(true)
 
-  child             Child         @relation(fields: [childId], references: [id], onDelete: Cascade)
-  template          TaskTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  child  Child           @relation(fields: [childId], references: [id], onDelete: Cascade)
+  pauses SchedulePause[]
 }
 
-// 8. Reward Shop Items
-model Reward {
-  id          Int                @id @default(autoincrement())
-  parentId    Int
-  title       String
-  description String?
-  pointsCost  Int
-  iconUrl     String?
-  isActive    Boolean            @default(true)
-  createdAt   DateTime           @default(now())
+model SchedulePause {
+  id         String   @id @default(uuid())
+  scheduleId String
+  date       DateTime @db.Date
 
-  parent      Parent             @relation(fields: [parentId], references: [id], onDelete: Cascade)
-  redemptions RewardRedemption[]
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, date])
 }
 
-// 9. Reward Redemptions
-model RewardRedemption {
-  id          Int       @id @default(autoincrement())
-  rewardId    Int
-  childId     Int
-  pointsSpent Int
-  status      String    @default("Claimed")
-  claimedAt   DateTime  @default(now())
-  fulfilledAt DateTime?
+model ManualLock {
+  childId     String    @id
+  lockedUntil DateTime? // null = until parent unlocks
+  createdAt   DateTime  @default(now())
 
-  reward      Reward    @relation(fields: [rewardId], references: [id], onDelete: Cascade)
-  child       Child     @relation(fields: [childId], references: [id], onDelete: Cascade)
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
 }
 
-// 10. Notifications
-model Notification {
-  id        Int      @id @default(autoincrement())
-  parentId  Int?
-  childId   Int?
-  title     String
-  body      String
-  type      String
-  isRead    Boolean  @default(false)
+model BonusTime {
+  id        String   @id @default(uuid())
+  childId   String
+  date      DateTime @db.Date
+  minutes   Int
   createdAt DateTime @default(now())
 
-  parent    Parent?  @relation(fields: [parentId], references: [id], onDelete: Cascade)
-  child     Child?   @relation(fields: [childId], references: [id], onDelete: Cascade)
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+}
+
+model UsageDay {
+  id        String   @id @default(uuid())
+  childId   String
+  date      DateTime @db.Date // Cairo date
+  usedMin   Int      @default(0)
+  earnedMin Int      @default(0)
+
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([childId, date])
+}
+
+// ==========================================
+// BACKEND B — TERM 1 TABLES (4 Tables)
+// ==========================================
+
+model PushToken {
+  id        String   @id @default(uuid())
+  parentId  String
+  token     String   @unique
+  updatedAt DateTime @updatedAt
+
+  parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  parentId  String
+  type      String    // PROTECTION_OFF, TAMPER, LOCKED_OUT, DEVICE_CONNECTED, LOCK_DELIVERED...
+  data      Json
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, createdAt])
+}
+
+model Category {
+  key       String  @id // "building", "drawing", "cleaning"...
+  nameEn    String
+  nameAr    String
+  emoji     String
+  aiChecked Boolean
+}
+
+model Reward {
+  id        String   @id @default(uuid())
+  parentId  String
+  title     String
+  emoji     String?
+  imagePath String?
+  points    Int
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
 }
