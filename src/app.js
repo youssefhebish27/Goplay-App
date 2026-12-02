@@ -7,6 +7,7 @@ import { errorHandler } from "./middleware/error.js";
 import { globalLimiter } from "./middleware/rateLimit.js";
 import { swaggerSpec } from "./config/swagger.js";
 import { env } from "./config/env.js";
+import { authRoutes } from "./modules/auth/auth.routes.js";
 
 export const app = express();
 
@@ -16,6 +17,7 @@ app.use(express.json());
 app.use(globalLimiter);
 
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.use("/api/v1/auth", authRoutes);
 
 app.get("/api/v1/health", async (_req, res) => {
   await prisma.$queryRaw`SELECT 1`;
