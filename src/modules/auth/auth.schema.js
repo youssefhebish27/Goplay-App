@@ -29,3 +29,29 @@ export const loginSchema = z.object({
     password: z.string().min(8, "Password must be at least 8 characters"),
   }),
 });
+
+// Description: Validation rules for Google Authentication.
+// We expect the mobile app to send email, name, and a unique googleId.
+
+export const googleAuthSchema = z.object({
+  body: z.object({
+    // -> Must be a valid email format
+    email: z.string().email("Invalid email format"),
+    
+    // -> Name is required to create the account if it doesn't exist
+    name: z.string().min(2, "Name is too short"),
+    
+    // -> Google ID provided by Firebase/Google on the mobile side
+    googleId: z.string().min(1, "Google ID is required"),
+  }),
+});
+
+// Description: Validation rules for refreshing a token.
+// The mobile app must send the current, valid email to get a new token.
+
+export const refreshTokenSchema = z.object({
+  body: z.object({
+    // -> Email is required to identify which user needs a new token
+    email: z.string().email("Invalid email format"),
+  }),
+});

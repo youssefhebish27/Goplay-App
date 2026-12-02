@@ -72,3 +72,68 @@ export const loginParent = async (data) => {
   // -> Step 7: Return the safe user data and the token
   return { user: userData, token };
 };
+
+// Description: Database logic for Google Authentication.
+// It creates a new user if they don't exist, or logs them in if they do.
+
+export const googleAuthParent = async (data) => {
+  // -> Step 1: Check if the user already exists by their email
+  let user = await prisma.parent.findUnique({
+    where: { email: data.email },
+  });
+
+  // -> Step 2: If the user does not exist, create a new account without a password
+  if (!user) {
+    user = await prisma.parent.create({
+      data: {
+        name: data.name,
+        email: data.email,
+        googleId: data.googleId,
+      },
+    });
+  } 
+  // -> Step 3: If user exists but hasn't linked Google yet, update their account
+  else if (!user.googleId) {
+    user = await prisma.parent.update({
+      where: { email: data.email },
+      data: { googleId: data.googleId },
+    });
+  }
+
+  // -> Step 4: Generate a JWT token valid for 7 days
+  const token = jwt.sign(
+    { id: user.id },
+    process.env.JWT_SECRET || "default_secret_key",
+    { expiresIn: "7d" }
+  );
+
+  // -> Step 5: Remove passwordHash (if any) before returning the user object
+  const { passwordHash, ...userData } = user;
+
+  // -> Step 6: Return the safe user data and the token
+  return { user: userData, token };
+};
+
+// Description: Database logic for generating a new JWT token.
+// It checks if the user exists before issuing a fresh token.
+
+export const generateRefreshToken = async (data) => {
+  // -> Step 1: Verify the user still exists in our database
+  const user = await prisma.parent.findUnique({
+    where: { email: data.email },
+  });
+
+  // -> Step 2: If the user was deleted or doesn't exist, deny the request
+  if (!user) {
+    throw new Error("USER_NOT_FOUND");
+  }
+
+  // -> Step 3: Issue a fresh JWT token valid for another 7 days
+  const newToken = jwt.sign(
+    { id: user.id },
+    process.env.JWT_SECRET || "default_secret_key",
+    { expiresIn: "7d" }
+  );
+
+  return { token: newToken };
+};

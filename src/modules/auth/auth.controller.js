@@ -63,3 +63,49 @@ export const login = async (req, res, next) => {
     next(error); 
   }
 };
+
+// Description: Handles the Google Auth HTTP request.
+// Calls the service layer and returns a 200 OK status with the token.
+
+export const googleAuth = async (req, res, next) => {
+  try {
+    // -> Step 1: Pass the Google data to the service layer
+    const result = await authService.googleAuthParent(req.body);
+    
+    // -> Step 2: Return success response with user data and token
+    res.status(200).json({
+      status: "success",
+      message: "Google Authentication successful",
+      data: result,
+    });
+  } catch (error) {
+    // -> Step 3: Pass any unexpected errors to the global error handler
+    next(error); 
+  }
+};
+
+// Description: Handles the Refresh Token HTTP request.
+
+export const refreshToken = async (req, res, next) => {
+  try {
+    // -> Pass the email to the service layer to get a new token
+    const result = await authService.generateRefreshToken(req.body);
+    
+    // -> Return a 200 OK response with the fresh token
+    res.status(200).json({
+      status: "success",
+      message: "Token refreshed successfully",
+      data: result,
+    });
+  } catch (error) {
+    // -> Handle the case where the user requesting the token no longer exists
+    if (error.message === "USER_NOT_FOUND") {
+      return res.status(404).json({ 
+        status: "error", 
+        message: "Account not found." 
+      });
+    }
+    
+    next(error);
+  }
+};
