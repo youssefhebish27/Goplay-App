@@ -17,3 +17,15 @@ export const registerSchema = z.object({
       .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Password must contain at least one letter and one number"),
   }),
 });
+// Description: Validation rules for logging in.
+// Checks if the mobile app sends a valid email and a password.
+
+export const loginSchema = z.object({
+  body: z.object({
+    // -> Must be a valid email format
+    email: z.string().email("Invalid email format"),
+    
+    // -> Password is required (at least 8 characters)
+    password: z.string().min(8, "Password must be at least 8 characters"),
+  }),
+});

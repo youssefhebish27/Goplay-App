@@ -27,3 +27,39 @@ export const register = async (req, res, next) => {
     next(error); 
   }
 };
+
+// Description: Handles the Login HTTP request.
+// Returns the token if successful, or specific error codes (404, 401).
+
+export const login = async (req, res, next) => {
+  try {
+    // -> Step 1: Pass login data to the service layer
+    const result = await authService.loginParent(req.body);
+    
+    // -> Step 2: Return 200 OK on successful login
+    res.status(200).json({
+      status: "success",
+      message: "Login successful",
+      data: result,
+    });
+  } catch (error) {
+    // -> Step 3: Return 404 Not Found if account does not exist
+    if (error.message === "USER_NOT_FOUND") {
+      return res.status(404).json({ 
+        status: "error", 
+        message: "Account not found. Please register first." 
+      });
+    }
+    
+    // -> Step 4: Return 401 Unauthorized if password is wrong
+    if (error.message === "INVALID_CREDENTIALS") {
+      return res.status(401).json({ 
+        status: "error", 
+        message: "Incorrect email or password." 
+      });
+    }
+    
+    // -> Step 5: Pass other unexpected errors to the global error handler
+    next(error); 
+  }
+};
