@@ -1,0 +1,32 @@
+// Description: Database logic for a parent's children.
+
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+
+export const childFields = {
+  id: true, name: true, ageGroup: true, interests: true, character: true, pointsBalance: true, createdAt: true,
+};
+
+// -> Every child endpoint goes through this: the child must belong to the parent who asks
+export const getOwnChild = async (parentId, childId) => {
+  const child = await prisma.child.findFirst({ where: { id: childId, parentId }, select: childFields });
+  if (!child) throw new AppError(404, "CHILD_NOT_FOUND", "Child not found");
+  return child;
+};
+
+export const listChildren = (parentId) =>
+  prisma.child.findMany({ where: { parentId }, select: childFields, orderBy: { createdAt: "asc" } });
+
+// -> A new child always gets its screen rules (default limits, policyVersion 1)
+export const createChild = (parentId, data) =>
+  prisma.child.create({
+    data: {
+      parentId,
+      name: data.name,
+      ageGroup: data.ageGroup,
+      interests: data.interests ?? [],
+      ...(data.character && { character: data.character }),
+      rule: { create: {} },
+    },
+    select: childFields,
+  });

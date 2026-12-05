@@ -1,0 +1,56 @@
+// Description: The child's phone (ChildDevice): list it for the parent, and unpair it.
+
+import { prisma } from "../../../lib/prisma.js";
+import { AppError } from "../../../utils/AppError.js";
+import { getOwnChild } from "../../children/children.service.js";
+
+// -> Only the fields the parent app needs (never the FCM token)
+export const deviceView = (d) => ({
+  id: d.id,
+  model: d.model,
+  androidVersion: d.androidVersion,
+  protectionOk: d.protectionOk,
+  missingPermissions: d.missingPermissions,
+  protectionOffSince: d.protectionOffSince,
+  ackedPolicyVersion: d.ackedPolicyVersion,
+  lastSeenAt: d.lastSeenAt,
+  pairedAt: d.pairedAt,
+});
+
+// -> A child has at most one connected phone
+export const activeDevice = (childId) =>
+  prisma.childDevice.findFirst({ where: { childId, revokedAt: null }, orderBy: { pairedAt: "desc" } });
+
+// -> P-11 polls this every 3 s: empty until the child phone connects
+export const listDevices = async (parentId, childId) => {
+  await getOwnChild(parentId, childId);
+  const devices = await prisma.childDevice.findMany({
+    where: { childId, revokedAt: null },
+    orderBy: { pairedAt: "desc" },
+  });
+  return devices.map(deviceView);
+};
+
+// -> P-30 unpair: the phone's token stops working (401 DEVICE_REVOKED)
+export const unpair = async (parentId, deviceId) => {
+  const d = await prisma.childDevice.findFirst({
+    where: { id: deviceId, revokedAt: null, child: { parentId } },
+  });
+  if (!d) throw new AppError(404, "DEVICE_NOT_FOUND", "Device not found");
+  await prisma.childDevice.update({ where: { id: d.id }, data: { revokedAt: new Date() } });
+};
+
+// -> The 4 permissions the lock needs (C-02 "Required"). Notifications and device admin are only recommended.
+const REQUIRED = ["accessibility", "usage", "overlay", "battery"];
+
+// -> C-02 / Kotlin: the phone reports its permissions; anything required missing → not protected (BR-19)
+export const reportProtection = async (device, perms) => {
+  const missing = REQUIRED.filter((k) => perms[k] !== true);
+  const ok = missing.length === 0;
+  const since = ok ? null : (device.protectionOffSince ?? new Date());
+  await prisma.childDevice.update({
+    where: { id: device.id },
+    data: { protectionOk: ok, missingPermissions: missing, protectionOffSince: since, lastSeenAt: new Date() },
+  });
+  return { protectionOk: ok, missing };
+};

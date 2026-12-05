@@ -15,10 +15,12 @@ export const validate = (schema) => (req, res, next) => {
     next(); 
   } catch (err) {
     // If invalid, return 400 Bad Request with error details
+    // (zod 4 puts the problems in err.issues)
     return res.status(400).json({
       status: "error",
       message: "Validation failed",
-      errors: err.errors,
+      errors: err.issues ?? err.errors,
+      error: { code: "VALIDATION_ERROR", message: "Validation failed", details: err.issues ?? err.errors },
     });
   }
 };

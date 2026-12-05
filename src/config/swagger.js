@@ -9,6 +9,7 @@ const options = {
       description: "Term 1 API Documentation",
     },
     servers: [{ url: "http://localhost:5000", description: "Development server" }],
+    components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } } },
   },
   apis: ["./src/app.js", "./src/modules/**/*.js"],
 };
