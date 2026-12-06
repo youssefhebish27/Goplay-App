@@ -12,6 +12,7 @@ import { childrenRouter } from "./modules/children/children.routes.js";
 import { categoriesRouter } from "./modules/categories/categories.routes.js";
 import { rewardsRouter } from "./modules/rewards/rewards.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { pushTokensRouter } from "./modules/push-tokens/push-tokens.routes.js";
 
 export const app = express();
 
@@ -32,5 +33,6 @@ app.use("/api/v1/children", childrenRouter);
 app.use("/api/v1/categories", categoriesRouter);
 app.use("/api/v1/rewards", rewardsRouter);
 app.use("/api/v1/notifications", notificationsRouter);
+app.use("/api/v1/push-tokens", pushTokensRouter);
 
 app.use(errorHandler);
