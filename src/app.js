@@ -7,6 +7,8 @@ import { errorHandler } from "./middleware/error.js";
 import { globalLimiter } from "./middleware/rateLimit.js";
 import { swaggerSpec } from "./config/swagger.js";
 import { env } from "./config/env.js";
+import { parentsRouter } from "./modules/parents/parents.routes.js";
+import { childrenRouter } from "./modules/children/children.routes.js";
 
 export const app = express();
 
@@ -21,5 +23,8 @@ app.get("/api/v1/health", async (_req, res) => {
   await prisma.$queryRaw`SELECT 1`;
   res.json({ data: { status: "ok", db: "connected", port: env.PORT } });
 });
+
+app.use("/api/v1/parents", parentsRouter);
+app.use("/api/v1/children", childrenRouter);
 
 app.use(errorHandler);
