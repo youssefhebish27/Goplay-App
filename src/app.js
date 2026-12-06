@@ -11,6 +11,7 @@ import { parentsRouter } from "./modules/parents/parents.routes.js";
 import { childrenRouter } from "./modules/children/children.routes.js";
 import { categoriesRouter } from "./modules/categories/categories.routes.js";
 import { rewardsRouter } from "./modules/rewards/rewards.routes.js";
+import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
 
 export const app = express();
 
@@ -30,5 +31,6 @@ app.use("/api/v1/parents", parentsRouter);
 app.use("/api/v1/children", childrenRouter);
 app.use("/api/v1/categories", categoriesRouter);
 app.use("/api/v1/rewards", rewardsRouter);
+app.use("/api/v1/notifications", notificationsRouter);
 
 app.use(errorHandler);
