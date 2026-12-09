@@ -13,11 +13,17 @@ The server is this repo (`src/`): pairing, devices, lock and policy APIs.
 ## Build
 
 ```
-flutter build apk --release --target-platform android-arm --dart-define=API_URL=http://<laptop-ip>:5000/api/v1
+flutter pub get
+flutter build apk --release --target-platform android-arm,android-arm64
 ```
 
-- The child app without `API_URL` runs in test mode (a fake server inside the app; codes 482910 / 111111 / 222222).
+- **No laptop address is needed.** The apps find the server by themselves (`lib/server.dart`): first the address that worked last time, then one "GOPLAY?" broadcast that the server answers (UDP port 5001, `src/lib/discovery.js`), then every address on the phone's Wi-Fi or hotspot, on port 5000. If nothing answers, the app asks for the laptop's address (`npm run demo` prints it).
+- `--dart-define=API_URL=http://<laptop-ip>:5000/api/v1` still works, as the first address to try.
+- The child app's test mode (a fake server inside the app; codes 482910 / 111111 / 222222): `--dart-define=API_URL=test`.
 - The parent app logs in with the test account from `prisma/seed.js` (test values only). Run `npm run db:seed` once.
+- VS Code shows thousands of Dart errors until `flutter pub get` has run once in each project (`goplay-lock`, `goplay-lock/example`, `goplay-pairing-child`, `goplay-pairing-parent`).
+
+For the demo day steps, see [DEMO.md](../DEMO.md).
 
 ## Use the lock plugin from another app
 

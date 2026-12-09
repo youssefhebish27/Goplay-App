@@ -6,12 +6,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'guard.dart';
+import 'server.dart';
 
-/// Where the GoPlay server is. Empty = test mode: a small fake server inside the app
-/// (goplay-backend has no POST /child/connect yet). For the real server build with:
-///   flutter build apk --dart-define=API_URL=http://192.168.1.10:3000/api/v1
-const apiUrl = String.fromEnvironment('API_URL');
-bool get testMode => apiUrl.isEmpty;
+/// Where the GoPlay server is: the app finds it on the Wi-Fi by itself (server.dart).
+/// Test mode (a small fake server inside the app, no laptop needed): build with --dart-define=API_URL=test
+String get apiUrl => Server.url;
+bool get testMode => Server.built == 'test';
 
 /// The phone now belongs to a child: what POST /child/connect gives back. Saved on the phone.
 class Pairing {

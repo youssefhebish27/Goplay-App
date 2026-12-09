@@ -3,6 +3,7 @@
 // → P-16 Lock now → P-15b Locked by you → Unlock now.
 import 'package:material_ui/material_ui.dart';
 
+import 'server.dart';
 import 'theme.dart';
 import 'welcome_screen.dart';
 
@@ -13,7 +14,7 @@ void main() {
       debugShowCheckedModeBanner: false,
       theme: theme,
       builder: (context, child) => FitScreen(child: child!),
-      home: const WelcomeScreen(),
+      home: const ServerGate(child: WelcomeScreen()),
     ),
   );
 }

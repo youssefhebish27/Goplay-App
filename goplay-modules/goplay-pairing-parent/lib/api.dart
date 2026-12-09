@@ -1,9 +1,10 @@
-// Talks to the real goplay-backend.
-// Build with: --dart-define=API_URL=http://192.168.1.13:5000/api/v1
+// Talks to the real goplay-backend. The app finds the server on the Wi-Fi by itself (server.dart).
 import 'dart:convert';
 import 'dart:io';
 
-const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://192.168.1.13:5000/api/v1');
+import 'server.dart';
+
+String get apiUrl => Server.url;
 
 /// The test parent account (same as goplay-backend/prisma/seed.js). Test values only.
 const _testEmail = 'parent.test@goplay.local';
