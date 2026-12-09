@@ -12,10 +12,11 @@ export const screenTimeRoutes = Router();
  * @swagger
  * /api/v1/children/{id}/lock:
  *   post:
- *     summary: Lock the child's phone now (P-16)
+ *     summary: Lock the child's phone now
+ *     description: "The phone locks within a few seconds. delivered turns true when the phone has locked."
  *     tags: [Screen time]
  *     security: [{ bearerAuth: [] }]
- *     parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+ *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
  *     requestBody:
  *       required: true
  *       content:
@@ -23,19 +24,32 @@ export const screenTimeRoutes = Router();
  *           schema:
  *             type: object
  *             properties:
- *               minutes: { type: integer, nullable: true, example: 60, description: "30, 60 or null = until unlocked" }
+ *               minutes: { type: integer, nullable: true, example: 60, description: "30 or 60, or null to lock until the parent unlocks" }
  *     responses:
- *       201: { description: "{ data: { lockedUntil, delivered: false } }" }
- *       400: { description: VALIDATION_ERROR }
- *       409: { description: NO_DEVICE }
+ *       201:
+ *         description: "Locked."
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data: { type: object, properties: { lockedUntil: { type: string, format: date-time, nullable: true }, delivered: { type: boolean, example: false } } }
+ *       400:
+ *         description: "VALIDATION_ERROR"
+ *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+ *       409:
+ *         description: "NO_DEVICE - the child has no connected phone"
+ *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  *   delete:
- *     summary: Unlock now (P-15b)
+ *     summary: Unlock the child's phone
  *     tags: [Screen time]
  *     security: [{ bearerAuth: [] }]
- *     parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+ *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
  *     responses:
- *       204: { description: Unlocked }
- *       409: { description: NOT_LOCKED }
+ *       204: { description: "Unlocked." }
+ *       409:
+ *         description: "NOT_LOCKED - the phone is not locked"
+ *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  */
 screenTimeRoutes.post("/children/:id/lock", auth("parent"), validate(lockSchema), ctrl.lock);
 screenTimeRoutes.delete("/children/:id/lock", auth("parent"), validate(childIdSchema), ctrl.unlock);
@@ -44,12 +58,16 @@ screenTimeRoutes.delete("/children/:id/lock", auth("parent"), validate(childIdSc
  * @swagger
  * /api/v1/children/{id}/screen-time:
  *   get:
- *     summary: Everything for the screen-time page (P-15) — lockState, lockedUntil, delivered, device
+ *     summary: The child's screen time today
+ *     description: "Everything the parent's screen time page needs: minutes used and allowed, locked or not, and the phone."
  *     tags: [Screen time]
  *     security: [{ bearerAuth: [] }]
- *     parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+ *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
  *     responses:
- *       200: { description: "{ data: ScreenTime }" }
+ *       200: { description: "lockState, lockedUntil, delivered, the minutes and the phone." }
+ *       404:
+ *         description: "CHILD_NOT_FOUND - no child with this id for this parent"
+ *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  */
 screenTimeRoutes.get("/children/:id/screen-time", auth("parent"), validate(childIdSchema), ctrl.screenTime);
 
@@ -57,11 +75,14 @@ screenTimeRoutes.get("/children/:id/screen-time", auth("parent"), validate(child
  * @swagger
  * /api/v1/child/policy:
  *   get:
- *     summary: The phone's full policy (sync, heartbeat and ack)
+ *     summary: The child's phone gets its rules
+ *     description: "Called by the child's phone every few seconds with its device token. It gets the limits and any lock, and the server knows the phone is online."
  *     tags: [Child phone]
  *     security: [{ bearerAuth: [] }]
  *     responses:
- *       200: { description: "{ data: Policy }" }
- *       401: { description: DEVICE_REVOKED }
+ *       200: { description: "The rules and the lock state for today." }
+ *       401:
+ *         description: "DEVICE_REVOKED - the parent disconnected this phone"
+ *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  */
 screenTimeRoutes.get("/child/policy", auth("device"), ctrl.policy);
