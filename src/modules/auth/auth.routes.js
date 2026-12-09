@@ -88,7 +88,7 @@ authRoutes.post("/login", validate(loginSchema), loginLimiter, login);
  * /api/v1/auth/google-auth:
  *   post:
  *     summary: Log in with Google
- *     description: "Logs the parent in with their Google account. Makes a new account the first time."
+ *     description: "The app signs in with Google and sends the ID token it gets. The server checks it with Google and takes the email and name from Google, so nobody can log in by just typing an email. Makes a new account the first time; an existing account with the same email gets linked to Google. Needs GOOGLE_CLIENT_ID in the server's .env."
  *     tags: [Auth]
  *     requestBody:
  *       required: true
@@ -96,16 +96,19 @@ authRoutes.post("/login", validate(loginSchema), loginLimiter, login);
  *         application/json:
  *           schema:
  *             type: object
- *             required: [email, name, googleId]
+ *             required: [idToken]
  *             properties:
- *               email: { type: string, example: "youssef@gmail.com" }
- *               name: { type: string, example: "Youssef Hebish" }
- *               googleId: { type: string, example: "1029384756googleid" }
+ *               idToken: { type: string, example: "eyJhbGciOiJSUzI1NiIs...", description: "From Google Sign-In on the phone" }
  *     responses:
  *       200: { description: "Logged in. Returns the user and the token." }
  *       400:
- *         description: "VALIDATION_ERROR - a field is missing"
+ *         description: "VALIDATION_ERROR - idToken is missing"
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+ *       401:
+ *         description: "GOOGLE_TOKEN_INVALID - Google says no, it is old, or it was made for another app"
+ *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+ *       502: { description: "GOOGLE_UNREACHABLE - the server could not reach Google" }
+ *       503: { description: "GOOGLE_NOT_SET - GOOGLE_CLIENT_ID is missing in the server's .env" }
  */
 // -> Validate the Google data, then execute the controller
 authRoutes.post("/google-auth", validate(googleAuthSchema), googleAuth);

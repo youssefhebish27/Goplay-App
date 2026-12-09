@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import { AppError } from "../../utils/AppError.js";
 import { sendMail } from "../../lib/mailer.js";
 import { signParentToken } from "../../middleware/auth.js";
+import { verifyGoogleIdToken } from "../../lib/google.js";
 import { resetPasswordEmail } from "./emails/resetPasswordEmail.js";
 
 // -> Emails are saved as typed at sign-up, so look them up without caring about capital letters
@@ -68,40 +69,25 @@ export const loginParent = async (data) => {
   return { user: userData, token };
 };
 
-// Description: Database logic for Google Authentication.
-// It creates a new user if they don't exist, or logs them in if they do.
+// Description: Log in with Google. The ID token is checked with Google first (lib/google.js),
+// and the email, name and Google id come from Google's answer, never from the request body.
+// First time → a new account. Same email as a password account → that account, now linked to Google.
 
-export const googleAuthParent = async (data) => {
-  // -> Step 1: Check if the user already exists by their email
-  let user = await prisma.parent.findUnique({
-    where: { email: data.email },
-  });
+export const googleAuthParent = async ({ idToken }) => {
+  const g = await verifyGoogleIdToken(idToken);
+  let user = await findByEmail(g.email);
 
-  // -> Step 2: If the user does not exist, create a new account without a password
   if (!user) {
-    user = await prisma.parent.create({
-      data: {
-        name: data.name,
-        email: data.email,
-        googleId: data.googleId,
-      },
-    });
-  } 
-  // -> Step 3: If user exists but hasn't linked Google yet, update their account
-  else if (!user.googleId) {
-    user = await prisma.parent.update({
-      where: { email: data.email },
-      data: { googleId: data.googleId },
-    });
+    user = await prisma.parent.create({ data: { name: g.name, email: g.email, googleId: g.googleId } });
+  } else if (user.googleId && user.googleId !== g.googleId) {
+    // -> This email is already linked to a different Google account
+    throw new AppError(401, "GOOGLE_TOKEN_INVALID", "The Google sign-in is not valid. Try again.");
+  } else if (!user.googleId) {
+    user = await prisma.parent.update({ where: { id: user.id }, data: { googleId: g.googleId } });
   }
 
-  // -> Step 4: Generate a JWT token valid for 7 days
   const token = signParentToken(user);
-
-  // -> Step 5: Remove passwordHash (if any) before returning the user object
   const { passwordHash, ...userData } = user;
-
-  // -> Step 6: Return the safe user data and the token
   return { user: userData, token };
 };
 

@@ -11,7 +11,7 @@ npm run demo       # the server + checks the database + prints the laptop addres
 ```
 
 - API docs (Swagger): http://localhost:5000 (opens `/docs`)
-- `.env` needs `DATABASE_URL` and `JWT_SECRET`. For the password reset email, also `SMTP_USER` and `SMTP_PASS` (a Gmail app password).
+- `.env` needs `DATABASE_URL` and `JWT_SECRET`. For the password reset email, also `SMTP_USER` and `SMTP_PASS` (a Gmail app password). For Google log in, also `GOOGLE_CLIENT_ID` (the app's OAuth client id from Google Cloud; comma-separated if more than one).
 - Test account: `npm run db:seed` (see `prisma/seed.js`, test values only).
 - Demo day steps: [DEMO.md](DEMO.md)
 
