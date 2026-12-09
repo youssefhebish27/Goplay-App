@@ -2,6 +2,7 @@
 // It calls the service layer and returns specific HTTP status codes.
 
 import * as authService from "./auth.service.js";
+import { resetLinkPage } from "./emails/resetLinkPage.js";
 
 export const register = async (req, res, next) => {
   try {
@@ -29,7 +30,7 @@ export const register = async (req, res, next) => {
 };
 
 // Description: Handles the Login HTTP request.
-// Returns the token if successful, or specific error codes (404, 401).
+// Returns the token if successful, or 401 for a wrong email or password (one answer for both).
 
 export const login = async (req, res, next) => {
   try {
@@ -43,19 +44,12 @@ export const login = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    // -> Step 3: Return 404 Not Found if account does not exist
-    if (error.message === "USER_NOT_FOUND") {
-      return res.status(404).json({ 
-        status: "error", 
-        message: "Account not found. Please register first." 
-      });
-    }
-    
     // -> Step 4: Return 401 Unauthorized if password is wrong
     if (error.message === "INVALID_CREDENTIALS") {
-      return res.status(401).json({ 
-        status: "error", 
-        message: "Incorrect email or password." 
+      return res.status(401).json({
+        status: "error",
+        message: "Incorrect email or password.",
+        error: { code: "INVALID_CREDENTIALS", message: "Email or password is wrong." },
       });
     }
     
@@ -108,4 +102,31 @@ export const refreshToken = async (req, res, next) => {
     
     next(error);
   }
+};
+
+// Description: P-03 Forgot password. Always 202 (even for unknown emails), so nobody can test emails.
+// The email link points back to this server: PUBLIC_URL in .env, or the address the phone used.
+export const forgotPassword = async (req, res) => {
+  const base = process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`;
+  await authService.forgotPassword(req.body, base);
+  res.status(202).json({ data: { sent: true } });
+};
+
+// Description: P-05 opens: is the link still good? (old or used → 400 RESET_LINK_INVALID → P-05x)
+export const resetCheck = async (req, res) => {
+  res.json({ data: await authService.checkResetToken(req.body) });
+};
+
+// Description: P-05 Save password.
+export const resetPassword = async (req, res) => {
+  res.json({ data: await authService.resetPassword(req.body) });
+};
+
+// Description: The page behind the email button: opens GoPlay on P-05 (see emails/resetLinkPage.js).
+export const resetLink = (req, res) => {
+  res
+    .set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+    .set("Cache-Control", "no-store")
+    .type("html")
+    .send(resetLinkPage(req.query.token));
 };

@@ -55,3 +55,21 @@ export const refreshTokenSchema = z.object({
     email: z.string().email("Invalid email format"),
   }),
 });
+
+// Description: P-03 Forgot password — only a valid email.
+export const forgotPasswordSchema = z.object({
+  body: z.object({
+    email: z.string().trim().email("Enter a valid email, like name@mail.com"),
+  }),
+});
+
+// Description: P-05 — the token from the email link (+ the new password when saving).
+const resetToken = z.string().min(20, "Bad link").max(200, "Bad link");
+const newPassword = z
+  .string()
+  .min(8, "Use 8+ characters with a letter and a number")
+  .max(72, "Too long")
+  .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Use 8+ characters with a letter and a number");
+
+export const resetCheckSchema = z.object({ body: z.object({ token: resetToken }) });
+export const resetPasswordSchema = z.object({ body: z.object({ token: resetToken, newPassword }) });
