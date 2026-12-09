@@ -3,10 +3,10 @@
 
 import { prisma } from "../../lib/prisma.js";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import { AppError } from "../../utils/AppError.js";
 import { sendMail } from "../../lib/mailer.js";
+import { signParentToken } from "../../middleware/auth.js";
 import { resetPasswordEmail } from "./emails/resetPasswordEmail.js";
 
 // -> Emails are saved as typed at sign-up, so look them up without caring about capital letters
@@ -58,12 +58,8 @@ export const loginParent = async (data) => {
     throw new Error("INVALID_CREDENTIALS");
   }
 
-  // -> Step 5: Generate a JWT token valid for 7 days
-  const token = jwt.sign(
-    { id: user.id },
-    process.env.JWT_SECRET || "default_secret_key",
-    { expiresIn: "7d" }
-  );
+  // -> Step 5: Generate a JWT token valid for 7 days (it stops working if the password changes)
+  const token = signParentToken(user);
 
   // -> Step 6: Remove the password from the user object for security
   const { passwordHash, ...userData } = user;
@@ -100,11 +96,7 @@ export const googleAuthParent = async (data) => {
   }
 
   // -> Step 4: Generate a JWT token valid for 7 days
-  const token = jwt.sign(
-    { id: user.id },
-    process.env.JWT_SECRET || "default_secret_key",
-    { expiresIn: "7d" }
-  );
+  const token = signParentToken(user);
 
   // -> Step 5: Remove passwordHash (if any) before returning the user object
   const { passwordHash, ...userData } = user;
@@ -113,28 +105,13 @@ export const googleAuthParent = async (data) => {
   return { user: userData, token };
 };
 
-// Description: Database logic for generating a new JWT token.
-// It checks if the user exists before issuing a fresh token.
+// Description: A fresh 7-day token for a parent who already has a working one.
+// The route checks the current token first (auth("parent")), so an email alone is never enough.
 
-export const generateRefreshToken = async (data) => {
-  // -> Step 1: Verify the user still exists in our database
-  const user = await prisma.parent.findUnique({
-    where: { email: data.email },
-  });
-
-  // -> Step 2: If the user was deleted or doesn't exist, deny the request
-  if (!user) {
-    throw new Error("USER_NOT_FOUND");
-  }
-
-  // -> Step 3: Issue a fresh JWT token valid for another 7 days
-  const newToken = jwt.sign(
-    { id: user.id },
-    process.env.JWT_SECRET || "default_secret_key",
-    { expiresIn: "7d" }
-  );
-
-  return { token: newToken };
+export const generateRefreshToken = async (parentId) => {
+  const user = await prisma.parent.findUnique({ where: { id: parentId }, select: { id: true, passwordHash: true } });
+  if (!user) throw new Error("USER_NOT_FOUND");
+  return { token: signParentToken(user) };
 };
 
 // ==========================================
@@ -187,7 +164,8 @@ export const checkResetToken = async ({ token }) => {
   return { ok: true, email: row.parent.email };
 };
 
-// Description: P-05 "Save password". Uses the link up and logs out the other phones (P-01e).
+// Description: P-05 "Save password". Uses the link up and logs out the other phones (P-01e):
+// the new password changes the token stamp, so every old token gets 401 TOKEN_REVOKED.
 export const resetPassword = async ({ token, newPassword }) => {
   const row = await validReset(token);
   await prisma.$transaction([

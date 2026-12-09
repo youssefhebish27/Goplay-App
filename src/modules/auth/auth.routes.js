@@ -5,11 +5,11 @@ import { Router } from "express";
 import { register, login, googleAuth, refreshToken, forgotPassword, resetCheck, resetPassword, resetLink } from "./auth.controller.js";
 import { loginLimiter, forgotLimiter } from "../../middleware/rateLimit.js";
 import { validate } from "../../middleware/validate.js";
+import { auth } from "../../middleware/auth.js";
 import {
   registerSchema,
   loginSchema,
   googleAuthSchema,
-  refreshTokenSchema,
   forgotPasswordSchema,
   resetCheckSchema,
   resetPasswordSchema,
@@ -117,28 +117,17 @@ authRoutes.post("/google-auth", validate(googleAuthSchema), googleAuth);
  * /api/v1/auth/refresh-token:
  *   post:
  *     summary: Get a new token
- *     description: "Gives a fresh token so the parent does not have to log in again."
+ *     description: "Send your current token (Authorize). You get a new one that works for 7 more days, so the parent does not have to log in again. A token from before a password change is refused."
  *     tags: [Auth]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [email]
- *             properties:
- *               email: { type: string, example: "youssef@example.com" }
+ *     security: [{ bearerAuth: [] }]
  *     responses:
- *       200: { description: "A new token." }
- *       400:
- *         description: "VALIDATION_ERROR - not an email"
- *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
- *       404:
- *         description: "No account with this email"
+ *       200: { description: "{ data: { token } } - the new token." }
+ *       401:
+ *         description: "No token, an old token, or TOKEN_REVOKED - the password was changed, log in again"
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  */
-// -> Validate the email format, then execute the controller
-authRoutes.post("/refresh-token", validate(refreshTokenSchema), refreshToken);
+// -> The current token proves who this is; no body needed
+authRoutes.post("/refresh-token", auth("parent"), refreshToken);
 
 /**
  * @swagger

@@ -82,8 +82,8 @@ export const googleAuth = async (req, res, next) => {
 
 export const refreshToken = async (req, res, next) => {
   try {
-    // -> Pass the email to the service layer to get a new token
-    const result = await authService.generateRefreshToken(req.body);
+    // -> The current token already proved who this is (auth middleware)
+    const result = await authService.generateRefreshToken(req.user.sub);
     
     // -> Return a 200 OK response with the fresh token
     res.status(200).json({

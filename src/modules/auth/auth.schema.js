@@ -46,16 +46,6 @@ export const googleAuthSchema = z.object({
   }),
 });
 
-// Description: Validation rules for refreshing a token.
-// The mobile app must send the current, valid email to get a new token.
-
-export const refreshTokenSchema = z.object({
-  body: z.object({
-    // -> Email is required to identify which user needs a new token
-    email: z.string().email("Invalid email format"),
-  }),
-});
-
 // Description: P-03 Forgot password — only a valid email.
 export const forgotPasswordSchema = z.object({
   body: z.object({
