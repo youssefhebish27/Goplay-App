@@ -13,3 +13,7 @@ export const create = async (req, res) => {
 export const getOne = async (req, res) => {
   res.json({ data: await service.getOwnChild(req.user.sub, req.params.id) });
 };
+
+export const update = async (req, res) => {
+  res.json({ data: await service.updateChild(req.user.sub, req.params.id, req.body) });
+};

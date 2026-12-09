@@ -30,3 +30,18 @@ export const createChild = (parentId, data) =>
     },
     select: childFields,
   });
+
+// -> Edit a child (only the fields sent)
+export const updateChild = async (parentId, childId, data) => {
+  await getOwnChild(parentId, childId);
+  return prisma.child.update({
+    where: { id: childId },
+    data: {
+      ...(data.name !== undefined && { name: data.name.trim() }),
+      ...(data.ageGroup !== undefined && { ageGroup: data.ageGroup }),
+      ...(data.character !== undefined && { character: data.character }),
+      ...(data.interests !== undefined && { interests: data.interests }),
+    },
+    select: childFields,
+  });
+};
