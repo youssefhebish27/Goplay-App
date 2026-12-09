@@ -6,9 +6,9 @@ The GoPlay server. One parent app and one child phone talk to it.
 **How to try it**
 1. **Auth → Log in** (or **Create account**) and copy the \`token\` from the answer.
 2. Press **Authorize** (top right), paste the token and press **Authorize** again.
-3. Now every lock icon 🔒 works for that parent.
+3. Now every lock icon 🔒 works for that parent. For **Parents**, use your own id (\`data.user.id\` from log in).
 
-**The usual order:** Log in → Me (Parent PIN) → Children (add a child) → Rules (daily limits)
+**The usual order:** Log in → Parents (Parent PIN) → Children (add a child) → Rules (daily limits)
 → Pairing (6-digit code, the child phone joins) → Screen time (lock / unlock).
 
 Every answer is \`{ "data": … }\`. Every error is \`{ "error": { "code", "message" } }\`.
@@ -25,13 +25,17 @@ const options = {
     tags: [
       { name: "Health", description: "Is the server and the database up?" },
       { name: "Auth", description: "Create an account, log in and reset a forgotten password." },
-      { name: "Me", description: "The logged-in parent: profile, first setup and the Parent PIN." },
+      { name: "Parents", description: "The logged-in parent's own account: profile, notification settings, first setup, the Parent PIN and deleting the account." },
       { name: "Children", description: "The parent's children." },
       { name: "Rules", description: "How many minutes a child may use the phone each day." },
       { name: "Pairing", description: "Connect a child's phone with a 6-digit code or QR." },
       { name: "Devices", description: "The child's connected phone, seen by the parent." },
       { name: "Screen time", description: "Lock the child's phone now, unlock it, and see its state." },
       { name: "Child phone", description: "Called by the child's phone itself (device token, not the parent token)." },
+      { name: "Categories", description: "The interests a child can pick (building, drawing…). Anyone can read them." },
+      { name: "Rewards", description: "The parent's Reward Shop: what the child can buy with points." },
+      { name: "Notifications", description: "The parent's notifications (reviews, rewards, locks…)." },
+      { name: "PushTokens", description: "The parent phone's push token, so the server can send notifications." },
     ],
     components: {
       securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } },
@@ -79,7 +83,7 @@ const options = {
             policyVersion: { type: "integer", example: 3, description: "Goes up by 1 on every change, so the phone knows to update." },
           },
         },
-        Me: {
+        Parent: {
           type: "object",
           properties: {
             id,
@@ -88,6 +92,12 @@ const options = {
             phone: { type: "string", example: "01012345678" },
             kidsCallMe: { type: "string", example: "Dad" },
             language: { type: "string", example: "EN" },
+            googleId: { type: "string", nullable: true },
+            notificationPrefs: {
+              type: "object",
+              example: { reviews: true, rewards: true, locks: true, dailySummary: true },
+            },
+            children: { type: "array", items: { $ref: "#/components/schemas/Child" } },
             hasPin: { type: "boolean", example: true },
             setup: {
               type: "object",

@@ -1,27 +1,46 @@
-// Description: Validation rules for the parent's own account (/me).
+// Description: Validation rules for the parent's own account.
 
 import { z } from "zod";
 
 // -> Egyptian mobile: 11 digits, starts with 010, 011, 012 or 015
 export const EGYPT_PHONE = /^01[0125]\d{8}$/;
 
-export const updateMeSchema = z.object({
+const notificationPrefsSchema = z
+  .object({
+    reviews: z.boolean().optional(),
+    rewards: z.boolean().optional(),
+    locks: z.boolean().optional(),
+    dailySummary: z.boolean().optional(),
+  })
+  .strict();
+
+const parentIdParams = z.object({ id: z.string().uuid("Invalid parent ID format") });
+const pin = z.string().regex(/^\d{4}$/, "The PIN is 4 digits");
+
+export const parentIdParamSchema = z.object({ params: parentIdParams });
+
+export const updateParentSchema = z.object({
+  params: parentIdParams,
   body: z
     .object({
+      name: z.string().trim().min(2, "Name must be at least 2 characters").max(100).optional(),
       phone: z.string().trim().regex(EGYPT_PHONE, "Use an Egyptian mobile number like 01012345678").optional(),
+      language: z.enum(["EN", "AR"]).optional(),
       kidsCallMe: z.string().trim().min(1, "Too short").max(20, "Too long").optional(),
-      language: z.enum(["AR", "EN"]).optional(),
+      notificationPrefs: notificationPrefsSchema.optional(),
     })
     .refine((b) => Object.keys(b).length > 0, "Send at least one field"),
 });
 
-export const pinSchema = z.object({
+export const updatePinSchema = z.object({
+  params: parentIdParams,
   body: z.object({
-    pin: z.string().regex(/^\d{4}$/, "The PIN is 4 digits"),
-    currentPin: z.string().regex(/^\d{4}$/).optional(), // needed only when a PIN already exists
+    pin,
+    currentPin: pin.optional(), // needed only when a PIN already exists
   }),
 });
 
 export const verifyPinSchema = z.object({
-  body: z.object({ pin: z.string().regex(/^\d{4}$/, "The PIN is 4 digits") }),
+  params: parentIdParams,
+  body: z.object({ pin }),
 });

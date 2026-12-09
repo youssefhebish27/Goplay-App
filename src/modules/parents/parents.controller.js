@@ -1,19 +1,23 @@
-// Description: HTTP layer for the parent's own account (/me).
+// Description: HTTP layer for the parent's own account. The routes already checked that :id is the logged-in parent.
 
-import * as service from "./parents.service.js";
+import * as parentsService from "./parents.service.js";
 
-export const getMe = async (req, res) => {
-  res.json({ data: await service.getMe(req.user.sub) });
-};
+export async function getParentHandler(req, res) {
+  res.json({ data: await parentsService.getParentById(req.params.id) });
+}
 
-export const updateMe = async (req, res) => {
-  res.json({ data: await service.updateMe(req.user.sub, req.body) });
-};
+export async function updateParentHandler(req, res) {
+  res.json({ data: await parentsService.updateParent(req.params.id, req.body) });
+}
 
-export const setPin = async (req, res) => {
-  res.json({ data: await service.setPin(req.user.sub, req.body) });
-};
+export async function updatePinHandler(req, res) {
+  res.json({ data: await parentsService.updateParentPin(req.params.id, req.body) });
+}
 
-export const verifyPin = async (req, res) => {
-  res.json({ data: await service.verifyPin(req.user.sub, req.body) });
-};
+export async function verifyPinHandler(req, res) {
+  res.json({ data: await parentsService.verifyParentPin(req.params.id, req.body) });
+}
+
+export async function deleteParentHandler(req, res) {
+  res.json({ data: await parentsService.deleteParent(req.params.id) });
+}

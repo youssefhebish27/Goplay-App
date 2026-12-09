@@ -1,12 +1,36 @@
-// Description: Database logic for the parent's own account: profile, Parent PIN,
-// and where the first setup stopped (so the app opens the same step next time).
+// Description: Database logic for the parent's own account: profile, notification settings, Parent PIN,
+// where the first setup stopped, and deleting the account.
+// Merged from Backend B (feature/parents-children: profile fields, notification settings, delete)
+// and Backend A (PIN with bcrypt, PIN check, setup step).
 
 import bcrypt from "bcryptjs";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 
-// -> Setup steps in order: PIN (P-06) → CHILD (P-07) → RULES (P-08) → CONNECT (P-11) → DONE (P-13)
-// Worked out from the data, no extra column:
+const safeParentSelect = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  googleId: true,
+  language: true,
+  kidsCallMe: true,
+  notificationPrefs: true,
+  pinHash: true, // only to work out hasPin, never sent
+  createdAt: true,
+  children: {
+    select: {
+      id: true,
+      name: true,
+      ageGroup: true,
+      character: true,
+      pointsBalance: true,
+    },
+    orderBy: { createdAt: "asc" },
+  },
+};
+
+// -> Setup steps in order: PIN → CHILD → RULES → CONNECT → DONE. Worked out from the data, no extra column:
 //   no PIN → PIN · no child → CHILD · a child has a connected phone → DONE
 //   first child's rules never saved (policyVersion still 1) → RULES · else → CONNECT
 export const setupOf = async (parent) => {
@@ -22,41 +46,33 @@ export const setupOf = async (parent) => {
   return { step: (first.rule?.policyVersion ?? 1) <= 1 ? "RULES" : "CONNECT", childId: first.id };
 };
 
-const view = async (parent) => ({
-  id: parent.id,
-  name: parent.name,
-  email: parent.email,
-  phone: parent.phone,
-  kidsCallMe: parent.kidsCallMe,
-  language: parent.language,
-  hasPin: Boolean(parent.pinHash),
-  createdAt: parent.createdAt,
-  setup: await setupOf(parent),
-});
+const view = async (parent) => {
+  const { pinHash, ...rest } = parent;
+  return { ...rest, hasPin: Boolean(pinHash), setup: await setupOf(parent) };
+};
 
 const findParent = async (id) => {
-  const parent = await prisma.parent.findUnique({ where: { id } });
-  if (!parent) throw new AppError(401, "UNAUTHORIZED", "Account not found");
+  const parent = await prisma.parent.findUnique({ where: { id }, select: safeParentSelect });
+  if (!parent) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
   return parent;
 };
 
-export const getMe = async (id) => view(await findParent(id));
+const pinOf = async (id) => {
+  const parent = await prisma.parent.findUnique({ where: { id }, select: { pinHash: true } });
+  if (!parent) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
+  return parent;
+};
 
-export const updateMe = async (id, data) => {
+export const getParentById = async (id) => view(await findParent(id));
+
+export const updateParent = async (id, data) => {
   await findParent(id);
   // -> One phone number = one account
   if (data.phone) {
     const other = await prisma.parent.findFirst({ where: { phone: data.phone, NOT: { id } }, select: { id: true } });
     if (other) throw new AppError(409, "PHONE_EXISTS", "This phone number is already used by another account");
   }
-  const parent = await prisma.parent.update({
-    where: { id },
-    data: {
-      ...(data.phone !== undefined && { phone: data.phone }),
-      ...(data.kidsCallMe !== undefined && { kidsCallMe: data.kidsCallMe }),
-      ...(data.language !== undefined && { language: data.language }),
-    },
-  });
+  const parent = await prisma.parent.update({ where: { id }, data, select: safeParentSelect });
   return view(parent);
 };
 
@@ -69,33 +85,33 @@ export const isWeakPin = (pin) => {
   return up || down;
 };
 
-// -> P-06 / P-06c create the PIN. Changing an existing PIN needs the current one (P-31p).
-export const setPin = async (id, { pin, currentPin }) => {
-  const parent = await findParent(id);
-  if (parent.pinHash) {
+// -> Create the PIN. Changing an existing PIN needs the current one.
+export const updateParentPin = async (id, { pin, currentPin }) => {
+  const { pinHash } = await pinOf(id);
+  if (pinHash) {
     if (!currentPin) throw new AppError(409, "PIN_EXISTS", "A PIN already exists. Send currentPin to change it");
-    if (!(await bcrypt.compare(currentPin, parent.pinHash))) throw new AppError(403, "WRONG_PIN", "The current PIN is wrong");
+    if (!(await bcrypt.compare(currentPin, pinHash))) throw new AppError(403, "WRONG_PIN", "The current PIN is wrong");
   }
   if (isWeakPin(pin)) throw new AppError(400, "WEAK_PIN", "Choose a PIN that is harder to guess");
-  const updated = await prisma.parent.update({ where: { id }, data: { pinHash: await bcrypt.hash(pin, 10) } });
-  return view(updated);
+  await prisma.parent.update({ where: { id }, data: { pinHash: await bcrypt.hash(pin, 10) } });
+  return getParentById(id);
 };
 
-// -> C-20 Leave Child Mode: check the PIN. 3 wrong tries → the pad waits 1 minute (kept in memory per parent).
+// -> Leave Child Mode: check the PIN. 3 wrong tries → wait 1 minute (kept in memory per parent).
 const PIN_TRIES = 3;
 const PIN_WAIT_SEC = 60;
 const pinFails = new Map(); // parentId → { count, lockedUntil }
 
-export const verifyPin = async (id, { pin }) => {
-  const parent = await findParent(id);
-  if (!parent.pinHash) throw new AppError(409, "PIN_NOT_SET", "Create a Parent PIN first");
+export const verifyParentPin = async (id, { pin }) => {
+  const { pinHash } = await pinOf(id);
+  if (!pinHash) throw new AppError(409, "PIN_NOT_SET", "Create a Parent PIN first");
   const f = pinFails.get(id) ?? { count: 0, lockedUntil: 0 };
   if (f.lockedUntil > Date.now()) {
     throw new AppError(429, "PIN_LOCKED", "Too many wrong PINs. Wait a minute.", {
       retryAfterSec: Math.ceil((f.lockedUntil - Date.now()) / 1000),
     });
   }
-  if (await bcrypt.compare(pin, parent.pinHash)) {
+  if (await bcrypt.compare(pin, pinHash)) {
     pinFails.delete(id);
     return { ok: true };
   }
@@ -106,4 +122,11 @@ export const verifyPin = async (id, { pin }) => {
   }
   pinFails.set(id, f);
   throw new AppError(401, "PIN_WRONG", "Wrong PIN", { triesLeft: PIN_TRIES - f.count });
+};
+
+// -> Delete the account. Children, phones, rewards and notifications go with it (cascade).
+export const deleteParent = async (id) => {
+  await findParent(id);
+  await prisma.parent.delete({ where: { id } });
+  return { deleted: true };
 };

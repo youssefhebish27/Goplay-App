@@ -31,6 +31,13 @@ export const createChild = (parentId, data) =>
     select: childFields,
   });
 
+// -> Delete a child (from Backend B). Its phones, rules and history go with it (cascade); a connected phone is unpaired.
+export const deleteChild = async (parentId, childId) => {
+  await getOwnChild(parentId, childId);
+  await prisma.child.delete({ where: { id: childId } });
+  return { deleted: true };
+};
+
 // -> Edit a child (only the fields sent)
 export const updateChild = async (parentId, childId, data) => {
   await getOwnChild(parentId, childId);

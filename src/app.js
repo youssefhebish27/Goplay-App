@@ -13,7 +13,11 @@ import { pairingRoutes } from "./modules/android-integration/pairing/pairing.rou
 import { devicesRoutes } from "./modules/android-integration/devices/devices.routes.js";
 import { screenTimeRoutes } from "./modules/android-integration/screen-time/screen-time.routes.js";
 import { rulesRoutes } from "./modules/android-integration/rules/rules.routes.js";
-import { parentsRoutes } from "./modules/parents/parents.routes.js";
+import { parentsRouter } from "./modules/parents/parents.routes.js";
+import { categoriesRouter } from "./modules/categories/categories.routes.js";
+import { rewardsRouter } from "./modules/rewards/rewards.routes.js";
+import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { pushTokensRouter } from "./modules/push-tokens/push-tokens.routes.js";
 
 export const app = express();
 
@@ -25,9 +29,13 @@ app.use(globalLimiter);
 app.get("/", (_req, res) => res.redirect("/docs")); // http://localhost:5000 opens the API docs
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.use("/api/v1/auth", authRoutes);
-app.use("/api/v1/me", parentsRoutes);
+app.use("/api/v1/parents", parentsRouter);
 app.use("/api/v1/children", childrenRoutes);
 app.use("/api/v1", pairingRoutes, devicesRoutes, screenTimeRoutes, rulesRoutes); // children/:id/…, child/…, devices/:id
+app.use("/api/v1/categories", categoriesRouter);
+app.use("/api/v1/rewards", rewardsRouter);
+app.use("/api/v1/notifications", notificationsRouter);
+app.use("/api/v1/push-tokens", pushTokensRouter);
 
 /**
  * @swagger

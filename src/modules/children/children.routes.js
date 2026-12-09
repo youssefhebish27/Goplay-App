@@ -118,3 +118,18 @@ childrenRoutes.get("/:id", auth("parent"), validate(childIdSchema), ctrl.getOne)
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  */
 childrenRoutes.patch("/:id", auth("parent"), validate(updateChildSchema), ctrl.update);
+
+/**
+ * @swagger
+ * /api/v1/children/{id}:
+ *   delete:
+ *     summary: Delete a child
+ *     description: "Deletes the child with their rules and history. If the child has a connected phone, it is disconnected. Cannot be undone."
+ *     tags: [Children]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
+ *     responses:
+ *       200: { description: "{ data: { deleted: true } }" }
+ *       404: { description: "CHILD_NOT_FOUND - no child with this id for this parent" }
+ */
+childrenRoutes.delete("/:id", auth("parent"), validate(childIdSchema), ctrl.remove);

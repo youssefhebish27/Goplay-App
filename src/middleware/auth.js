@@ -36,3 +36,9 @@ export const auth = (...roles) => async (req, _res, next) => {
 
 export const signDeviceToken = (device) =>
   jwt.sign({ sub: device.id, role: "device", childId: device.childId }, secret()); // no expiry: lives until unpaired
+
+// -> /parents/:id: a parent can only reach their own account
+export const ownParent = (req, _res, next) => {
+  if (req.params.id !== req.user?.sub) throw new AppError(403, "FORBIDDEN", "You can only reach your own account");
+  next();
+};
