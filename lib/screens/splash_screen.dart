@@ -66,6 +66,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted) return;
     if (reset != null) return goTo(context, NewPasswordScreen(token: reset)); // P-05
+    if (link == null && await ChildLink.wasChildPhone()) {
+      // the parent disconnected this child's phone: straight to "Connect to your parent" (QR)
+      if (mounted) goTo(context, const ChildConnectScreen());
+      return;
+    }
     if (link == null) {
       // a parent who logged in before goes straight back in (Home, or the setup step they stopped at)
       await Api.loadToken();

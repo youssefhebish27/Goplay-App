@@ -55,12 +55,29 @@ object Events {
 
 /** Opens the phone app with a number. No CALL_PHONE permission needed. */
 object Dialer {
+    /**
+     * Call / Emergency (BR-07). From the wall GoPlay has no screen of its own, and MIUI blocks
+     * "open a screen from the background" for normal apps, so the phone app is opened from the
+     * accessibility service (Android lets it) and the wall steps aside at once. If the phone app
+     * did not come up, the guard checks again after a moment and the wall comes back.
+     */
     fun open(c: Context, number: String?) {
+        val fromWall = Wall.showing
+        if (fromWall) {
+            Foreground.pkg = Apps.dialer(c) ?: "com.android.dialer" // the guard's next check must not put the wall back
+            Wall.hide()
+        }
+        val from: Context = GuardAccessibilityService.instance ?: c
         try {
-            c.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${number ?: ""}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            from.startActivity(
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${number ?: ""}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
+            Log.i(GuardService.TAG, "dialer opened (from wall: $fromWall)")
         } catch (e: Exception) {
             Log.w(GuardService.TAG, "no phone app on this device", e)
         }
+        if (fromWall) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ GuardService.kick(c) }, 2500)
     }
 }
 

@@ -451,6 +451,7 @@ class ConnectedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = child.name;
+    ChildModeStore.stop(child.id); // the child has a phone of his own now: Child Mode moves there
     return CloseAppOnBack(
       child: Scaffold(
         body: SafeArea(

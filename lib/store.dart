@@ -29,6 +29,7 @@ class PhoneInfo {
 class ChildModeStore {
   static Future<void> start(String childId) => Store.set('childMode:$childId', '1');
   static Future<bool> uses(String childId) async => await Store.get('childMode:$childId') == '1';
+  static Future<void> stop(String childId) => Store.remove('childMode:$childId');
 }
 
 /// App links like goplay://reset?token=… (the button in the reset email, P-04m → P-05).

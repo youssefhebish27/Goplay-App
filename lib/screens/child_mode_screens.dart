@@ -1,11 +1,12 @@
 // Chapter 9 — Child Mode on the parent's phone (the child has no phone of his own):
 // P-12 (Connect → This phone) → C-04c Child Hub — Child Mode → lock / Android back → C-20 Parent PIN → P-13 Home.
-// No locking and no time limit in Child Mode (BR-22). Part 1 build: the hub shows the character and
-// "Missions come soon!"; no tabs.
+// No locking and no time limit in Child Mode (BR-22). The child gets the same home as on their own phone
+// (ChildReadyScreen.childMode: hero, My hero, tabs), plus a 🔒 Parent button that asks for the PIN.
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'child_hub_screen.dart';
 import 'hero_screen.dart';
 import '../api.dart';
 import '../theme.dart';
@@ -23,11 +24,11 @@ class ChildModeKid {
 
 /// Child Mode starts with "Pick your hero" the first time: the child picks, not the parent.
 Widget childModeStart(ChildModeKid kid) => kid.character != null
-    ? ChildModeHubScreen(kid)
+    ? ChildReadyScreen.childMode(kid)
     : HeroPickScreen(
         childName: kid.name,
         save: (c) => Api.updateChild(kid.childId, {'character': c}),
-        next: (c) => ChildModeHubScreen(kid.withCharacter(c)),
+        next: (c) => ChildReadyScreen.childMode(kid.withCharacter(c)),
       );
 
 /// The yellow "Start Child Mode 🚀" button (P-12) and "Let's go!" style.
@@ -117,180 +118,6 @@ class ThisPhoneView extends StatelessWidget {
 // ============================================================================
 // C-04c Child Hub — Child Mode
 // ============================================================================
-
-class ChildModeHubScreen extends StatelessWidget {
-  final ChildModeKid kid;
-  const ChildModeHubScreen(this.kid, {super.key});
-
-  void _exit(BuildContext context) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExitChildModeScreen(kid)));
-
-  Widget _tile(BuildContext context, String emoji, String title) => Expanded(
-    child: Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () => toast(context, '$title comes soon!'),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(emoji, style: const TextStyle(fontSize: 30)),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
-              ),
-              const SizedBox(height: 4),
-              const Chip2('Soon', color: amberText, background: amberBg, small: true),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final wide = isWide(context);
-    final hello = Row(
-      children: [
-        heroPicture(kid.character, wide ? 150 : 120),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFBFDDF7), width: 2),
-            ),
-            child: Text(
-              'Hi ${kid.name}! Ready for an adventure? 🚀',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: navy, height: 1.3),
-            ),
-          ),
-        ),
-      ],
-    );
-    final mode = Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(color: const Color(0xFFE3F0FD), borderRadius: BorderRadius.circular(14)),
-      child: Text(
-        "📱  Child Mode · on ${kid.callMe}'s phone",
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF1B5FA8)),
-      ),
-    );
-    final missions = Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E0),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFFFE3A3), width: 1.5),
-      ),
-      child: Column(
-        children: [
-          const Text('🎯', style: TextStyle(fontSize: 42)),
-          const SizedBox(height: 8),
-          const Text(
-            'Missions come soon!',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${kid.callMe} will add fun missions for you here. Finish them to earn points ⭐',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14.5, color: Color(0xFF7A5B12), height: 1.4),
-          ),
-        ],
-      ),
-    );
-    final tiles = Row(
-      children: [_tile(context, '🎁', 'Reward Shop'), const SizedBox(width: 12), _tile(context, '🏅', 'My rewards')],
-    );
-    return PopScope(
-      canPop: false, // Android back → C-20 Parent PIN
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _exit(context);
-      },
-      child: Scaffold(
-        body: SafeArea(
-          child: PhoneWidth(
-            maxWidth: wide ? 1000 : 560,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFC83D),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text(
-                          '⭐ 0',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
-                        ),
-                      ),
-                      const Spacer(),
-                      Material(
-                        color: Colors.white,
-                        elevation: 1,
-                        shadowColor: const Color(0x22000000),
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => _exit(context),
-                          child: const SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: Icon(Icons.lock_outline_rounded, color: navy),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: FillScroll(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
-                    child: wide
-                        // tablet sideways: hello on the left, missions and tiles on the right
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: Column(children: [hello, const SizedBox(height: 14), mode])),
-                              const SizedBox(width: 20),
-                              Expanded(child: Column(children: [missions, const SizedBox(height: 14), tiles])),
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              hello,
-                              const SizedBox(height: 14),
-                              mode,
-                              const SizedBox(height: 16),
-                              missions,
-                              const SizedBox(height: 14),
-                              tiles,
-                            ],
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 // ============================================================================
 // C-20 Exit Child Mode — Parent PIN

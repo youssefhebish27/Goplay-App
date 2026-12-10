@@ -93,7 +93,13 @@ class ChildLink {
     }
   }
 
-  Future<void> save() => Store.set('pairing', jsonEncode(toJson()));
+  Future<void> save() async {
+    await Store.set('pairing', jsonEncode(toJson()));
+    await Store.set('childPhone', '1'); // this is a child's phone: if the parent disconnects it, show the QR again
+  }
+
+  /// The parent disconnected this phone before: it waits for a new QR (not the parent's welcome).
+  static Future<bool> wasChildPhone() async => await Store.get('childPhone') == '1';
 
   ChildLink withCharacter(String c) => ChildLink(
     deviceToken: deviceToken,

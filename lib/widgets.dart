@@ -379,3 +379,81 @@ class HeroAvatar extends StatelessWidget {
 Widget heroPicture(String? character, double size) => character == null
     ? HeroAvatar(null, radius: size / 2)
     : Image.asset('assets/characters/$character.png', width: size, height: size, cacheWidth: (size * 3).round());
+
+/// The hero in a soft round frame, with a mood picture ('talk', 'happy', 'surprised', 'sad').
+/// The mood pictures end flat at the bottom; the circle hides that edge, so nothing looks cut.
+/// The 'talk' pictures look and point to their left side of the picture (our right): put the
+/// text on the right in English. [faceStart] mirrors the hero so it faces the text in Arabic too.
+class HeroFace extends StatelessWidget {
+  final String? character;
+  final String mood;
+  final double size;
+  final Color? ring;
+  final bool faceStart;
+  const HeroFace(
+    this.character, {
+    super.key,
+    this.mood = 'talk',
+    required this.size,
+    this.ring,
+    this.faceStart = false,
+  });
+
+  static const colors = {
+    'k1_boy_yellow': Color(0xFFFFC83D),
+    'k2_boy_green': Color(0xFF3CC98B),
+    'k3_boy_red': Color(0xFFFF6B5E),
+    'k4_girl_pink': Color(0xFFFF8CC6),
+    'k5_girl_yellow': Color(0xFFFFB627),
+    'k6_girl_purple': Color(0xFF9B7BFF),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = character;
+    if (c == null) return HeroShuffle(radius: size / 2);
+    final tint = colors[c] ?? blue;
+    // English: text after the hero (on the right) → no flip. Arabic: text on the left → flip.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final flip = rtl != faceStart;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+        border: Border.all(color: ring ?? tint.withValues(alpha: 0.55), width: (size * 0.03).clamp(2.0, 6.0)),
+        boxShadow: [
+          BoxShadow(color: tint.withValues(alpha: 0.22), blurRadius: size * 0.14, offset: Offset(0, size * 0.04)),
+        ],
+      ),
+      child: ClipOval(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(colors: [tint.withValues(alpha: 0.32), tint.withValues(alpha: 0.04)]),
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Transform.flip(
+                flipX: flip,
+                child: Image.asset(
+                  'assets/characters/${c}_$mood.webp',
+                  width: size,
+                  fit: BoxFit.fitWidth,
+                  alignment: Alignment.bottomCenter,
+                  cacheWidth: (size * 2.5).round(),
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => Image.asset('assets/characters/$c.png', width: size, height: size),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

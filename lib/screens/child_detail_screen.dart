@@ -395,6 +395,21 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                             ],
                           ),
                         ),
+                        if (d == null && childMode) ...[
+                          const SizedBox(height: 12),
+                          PopIn(
+                            delay: 180,
+                            child: _RowCard(
+                              emoji: '📱',
+                              title: tr('$first got a phone?', '$first جاب موبايل؟'),
+                              sub: tr(
+                                'Connect it. The hero and settings move there.',
+                                'اربطه. البطل والإعدادات هتتنقل عليه.',
+                              ),
+                              onTap: () => goTo(context, ConnectScreen(c, fromHome: true)),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         PopIn(
                           delay: 200,

@@ -521,6 +521,7 @@ class ResetButton extends StatelessWidget {
     if (ok != true) return;
     await Guard.stop();
     await ChildLink.clear();
+    await Store.remove('childPhone'); // a full reset: the phone may become a parent's phone
     if (context.mounted) goTo(context, const WelcomeScreen());
   }
 

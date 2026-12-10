@@ -83,7 +83,7 @@ class SettingsTab extends StatelessWidget {
         _Group(tr('Children', 'الأطفال'), [
           for (final (c, d) in kids)
             _Row(
-              emoji: '🧒',
+              lead: HeroAvatar(c.character, radius: 22),
               title: c.name,
               sub: d == null ? tr('No phone yet', 'مفيش تليفون لسه') : d.details,
               onTap: () async {
@@ -100,12 +100,13 @@ class SettingsTab extends StatelessWidget {
         ]),
         _Group(tr('Security', 'الأمان'), [
           _Row(
-            emoji: '🔑',
+            icon: 'assets/icons/ic_lock.png',
             title: tr('Change password', 'غيّر كلمة السر'),
+            sub: tr('Current, then the new one twice', 'الحالية، وبعدين الجديدة مرتين'),
             onTap: () => _open<void>(context, const ChangePasswordScreen()),
           ),
           _Row(
-            emoji: '🔢',
+            icon: 'assets/icons/ic_goldkey.png',
             title: tr('Change Parent PIN', 'غيّر الـ PIN'),
             sub: tr('Used to leave Child Mode and reset a phone', 'بيتطلب عشان تخرج من وضع الطفل أو تعمل Reset'),
             onTap: () => _open<void>(context, const ChangePinScreen()),
@@ -113,13 +114,15 @@ class SettingsTab extends StatelessWidget {
         ]),
         _Group(tr('More', 'تاني'), [
           _Row(
-            emoji: '🔔',
+            icon: 'assets/icons/ic_mailbox.png',
             title: tr('Notifications', 'الإشعارات'),
+            sub: tr('Protection, new phones and more', 'الحماية والتليفونات الجديدة وغيرها'),
             onTap: () => _open<void>(context, const NotificationsScreen()),
           ),
           _Row(
-            emoji: '🛡️',
+            icon: 'assets/icons/ic_shield_phone.png',
             title: tr('Privacy & Terms', 'الخصوصية والشروط'),
+            sub: tr("What we keep and what we don't", 'بنحتفظ بإيه ومش بنحتفظ بإيه'),
             onTap: () => _open<void>(context, const TermsScreen()),
           ),
           _Row(
@@ -129,15 +132,17 @@ class SettingsTab extends StatelessWidget {
             badge: _Badge(tr('Coming soon', 'قريبًا')),
           ),
         ]),
-        const SizedBox(height: 4),
-        BigButton(
-          tr('Log out', 'تسجيل خروج'),
-          outlined: true,
-          onTap: () async {
-            await Api.logout();
-            if (context.mounted) goTo(context, const WelcomeScreen());
-          },
-        ),
+        _Group('', [
+          _Row(
+            icon: 'assets/icons/ic_door.png',
+            title: tr('Log out', 'تسجيل خروج'),
+            color: red,
+            onTap: () async {
+              await Api.logout();
+              if (context.mounted) goTo(context, const WelcomeScreen());
+            },
+          ),
+        ]),
         const SizedBox(height: 12),
         Center(
           child: Text(
@@ -161,19 +166,20 @@ class _Group extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(
-            title.toUpperCase(),
-            style: const TextStyle(fontSize: 12.5, letterSpacing: 1, fontWeight: FontWeight.w900, color: grey),
+        if (title.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              title.toUpperCase(),
+              style: const TextStyle(fontSize: 12.5, letterSpacing: 1, fontWeight: FontWeight.w900, color: grey),
+            ),
           ),
-        ),
         Container(
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
-              for (final (i, r) in rows.indexed) ...[if (i > 0) const Divider(height: 1, indent: 62, color: line), r],
+              for (final (i, r) in rows.indexed) ...[if (i > 0) const Divider(height: 1, indent: 72, color: line), r],
             ],
           ),
         ),
@@ -184,11 +190,21 @@ class _Group extends StatelessWidget {
 
 class _Row extends StatelessWidget {
   final String emoji, title;
-  final String? sub;
+  final String? sub, icon; // icon: one of our sticker pictures (assets/icons), shown instead of the emoji
+  final Widget? lead; // e.g. the child's hero
   final VoidCallback? onTap;
   final Widget? badge;
   final Color? color;
-  const _Row({required this.emoji, required this.title, this.sub, this.onTap, this.badge, this.color});
+  const _Row({
+    this.emoji = '',
+    required this.title,
+    this.sub,
+    this.icon,
+    this.lead,
+    this.onTap,
+    this.badge,
+    this.color,
+  });
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -197,14 +213,19 @@ class _Row extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: const Color(0xFFEFF4FB), borderRadius: BorderRadius.circular(12)),
-            child: Text(emoji, style: const TextStyle(fontSize: 19)),
-          ),
-          const SizedBox(width: 12),
+          if (lead != null)
+            SizedBox(width: 44, height: 44, child: lead)
+          else if (icon != null)
+            Image.asset(icon!, width: 44, height: 44, cacheWidth: 132)
+          else
+            Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: const Color(0xFFEFF4FB), borderRadius: BorderRadius.circular(14)),
+              child: Text(emoji, style: const TextStyle(fontSize: 21)),
+            ),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -440,7 +461,20 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       ),
     );
     return _Page(tr('Change password', 'غيّر كلمة السر'), [
-      const SizedBox(height: 6),
+      const Center(child: Sticker('assets/icons/ic_lock.png', size: 104)),
+      const SizedBox(height: 10),
+      Text(
+        tr('Keep your account safe', 'خلّي حسابك في أمان'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: navy),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        tr('Other phones will be logged out.', 'الأجهزة التانية هتخرج من الحساب.'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(height: 20),
       box(current, tr('Current password', 'كلمة السر الحالية'), 'current'),
       const SizedBox(height: 6),
       box(next, tr('New password', 'كلمة السر الجديدة'), 'next'),
@@ -548,8 +582,8 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
           children: [
             TopBar(tr('Change Parent PIN', 'غيّر الـ PIN'), onBack: () => Navigator.of(context).pop()),
             const Spacer(),
-            const Text('🔢', style: TextStyle(fontSize: 46)),
-            const SizedBox(height: 10),
+            const Sticker('assets/icons/ic_goldkey.png', size: 96),
+            const SizedBox(height: 12),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: Text(

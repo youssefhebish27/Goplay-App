@@ -1,7 +1,8 @@
 // The child's own phone after setup:
 // C-02s "You're all set, Lina!" (confetti, her hero, her real limits) → Let's go →
-// C-04 Hub (her hero tells her how much time is left, the time card, missions soon, Call Dad)
-// and C-07 My time (a ring with the time left, the limit, quiet times). Two tabs: Hub · My time.
+// C-04 Hub (her hero tells her how much time is left, the time card, missions soon, Messages, Shop)
+// and C-07 My time (a ring with the time left, the limit, quiet times). Tabs: Home · My time · Shop · My photos.
+// The same home is Child Mode on the parent's phone (ChildReadyScreen.childMode), with a 🔒 Parent button.
 // Live: the lock module sends every change (a minute less, Lock now, Unlock) and we read it again
 // every 20 s, so the numbers are always the phone's own (they work offline too).
 import 'dart:async';
@@ -14,9 +15,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../guard.dart';
+import '../store.dart';
 import '../fun.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'child_mode_screens.dart';
 import 'child_screens.dart';
 import 'lock_screen.dart';
 import 'my_hero_screen.dart';
@@ -205,10 +208,15 @@ class _AllSetScreenState extends State<AllSetScreen> {
 
 // ───────────────────────────── C-04 Hub · C-07 My time ─────────────────────────────
 
-/// The child's home on his own phone (after "Let's go!" and on every launch).
+/// The child's home: on the child's own phone ([link]) or in Child Mode on the parent's phone ([kid]).
+/// Four tabs: Home · My time · Shop (soon) · My photos (soon).
+/// In Child Mode there is no lock and no timer (BR-22), and the 🔒 Parent button (and Back) always
+/// asks for the Parent PIN before the parent's own screens come back.
 class ChildReadyScreen extends StatefulWidget {
-  final ChildLink link;
-  const ChildReadyScreen(this.link, {super.key});
+  final ChildLink? link;
+  final ChildModeKid? kid;
+  const ChildReadyScreen(ChildLink this.link, {super.key}) : kid = null;
+  const ChildReadyScreen.childMode(ChildModeKid this.kid, {super.key}) : link = null;
 
   @override
   State<ChildReadyScreen> createState() => _ChildReadyScreenState();
@@ -220,27 +228,29 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   StreamSubscription<Map<dynamic, dynamic>>? sub;
   Timer? again;
 
-  ChildLink get l => widget.link;
-  String get state => s['state'] as String? ?? 'OPEN';
+  bool get childMode => widget.kid != null;
+  ChildLink? get l => widget.link;
+  String get state => childMode ? 'OPEN' : s['state'] as String? ?? 'OPEN';
   int get used => s['usedMin'] as int? ?? 0;
-  int get allowed => s['allowedMin'] as int? ?? l.todayLimitMin;
-  int get limit => s['limitMin'] as int? ?? l.todayLimitMin;
+  int get allowed => s['allowedMin'] as int? ?? l?.todayLimitMin ?? 0;
+  int get limit => s['limitMin'] as int? ?? l?.todayLimitMin ?? 0;
   int? get minutesLeft => s['minutesLeft'] as int?;
   int get left => state == 'OPEN' ? (minutesLeft ?? math.max(0, allowed - used)) : 0;
-  String get who => s['kidsCallMe'] as String? ?? l.kidsCallMe;
-  String? get phone => s['parentPhone'] as String?;
+  String get who => widget.kid?.callMe ?? s['kidsCallMe'] as String? ?? l!.kidsCallMe;
   String? myHero; // just changed on C-08 (before the next policy sync)
-  String? get character => myHero ?? l.character ?? s['character'] as String?;
-  String get first => l.childName.split(' ').first;
+  String? get character => myHero ?? widget.kid?.character ?? l?.character ?? s['character'] as String?;
+  String get first => (widget.kid?.name ?? l!.childName).split(' ').first;
 
   @override
   void initState() {
     super.initState();
+    if (childMode) return; // no lock module in Child Mode
+    unawaited(Store.set('childPhone', '1')); // phones paired before this flag existed
     _read();
     sub = GoplayLock.events().listen((m) {
       if (m['type'] == 'state' && mounted) setState(() => s = {...s, ...Map<String, dynamic>.from(m)});
     });
-    again = Timer.periodic(const Duration(seconds: 20), (_) {
+    again = Timer.periodic(const Duration(seconds: 15), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _read(); // not in the background
     });
     WidgetsBinding.instance.addObserver(this);
@@ -255,7 +265,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   }
 
   Future<void> _read() async {
-    if (await _protectionLost()) return;
+    if (await _unpaired() || await _protectionLost()) return;
     try {
       final v = await GoplayLock.state();
       if (mounted) setState(() => s = v);
@@ -264,16 +274,27 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     }
   }
 
+  bool leaving = false;
+
+  /// The parent disconnected this phone (or deleted the child): the lock module already stopped and
+  /// forgot the link (PolicySync got 401), so this phone goes back to "Connect to your parent" (QR).
+  Future<bool> _unpaired() async {
+    if (leaving) return true;
+    if (await ChildLink.load() != null) return false;
+    leaving = true;
+    if (mounted) goTo(context, const ChildConnectScreen());
+    return true;
+  }
+
   /// A required permission was turned off (MIUI does this to Accessibility after an update):
   /// tell the server (the parent gets "Protection is off") and go back to C-02 to turn it on again.
-  bool leaving = false;
   Future<bool> _protectionLost() async {
     if (leaving) return true;
     final p = await Guard.permissions();
     if (requiredPerms.every((r) => p[r.key] == true)) return false;
     leaving = true;
-    unawaited(Guard.report(l.deviceToken, p));
-    if (mounted) goTo(context, ProtectScreen(l));
+    unawaited(Guard.report(l!.deviceToken, p));
+    if (mounted) goTo(context, ProtectScreen(l!));
     return true;
   }
 
@@ -282,13 +303,33 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     if (state == AppLifecycleState.resumed) _read(); // back from Settings or another app
   }
 
-  Future<void> _call() async {
-    HapticFeedback.lightImpact();
-    await GoplayLock.dial(phone);
+  void _parent() {
+    HapticFeedback.selectionClick();
+    Navigator.of(context).push(fadeRoute<void>(ExitChildModeScreen(widget.kid!)));
+  }
+
+  Future<void> _myHero() async {
+    final k = await Navigator.of(context).push<String>(
+      fadeRoute(
+        MyHeroScreen(
+          current: character,
+          save: (k) async {
+            if (childMode) {
+              await Api.updateChild(widget.kid!.childId, {'character': k});
+            } else {
+              await Api.childPickHero(l!.deviceToken, k);
+              await l!.withCharacter(k).save();
+            }
+          },
+        ),
+      ),
+    );
+    if (k != null && mounted) setState(() => myHero = k);
   }
 
   /// What the hero says, by state.
   String get _bubble {
+    if (childMode) return "Hi $first! You're playing on $who's phone. Have fun! 🎉";
     switch (state) {
       case 'MANUAL':
         return '$who paused your phone for a bit. Time for something fun offline! 🎨';
@@ -305,45 +346,102 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   @override
   Widget build(BuildContext context) {
     // Locked (by the parent, time's up, bedtime): GoPlay shows the lock screen too, nothing else to open.
-    if (s.isNotEmpty && state != 'OPEN') return const LockScreen(inApp: true);
-    return _open(context);
-  }
-
-  Widget _open(BuildContext context) => PopScope(
-    canPop: tab == 0, // Back on My time → Hub
-    onPopInvokedWithResult: (didPop, _) => didPop ? null : setState(() => tab = 0),
-    child: Scaffold(
-      body: SafeArea(
-        child: PhoneWidth(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            child: tab == 0
-                ? KeyedSubtree(key: const ValueKey(0), child: _hub())
-                : KeyedSubtree(key: const ValueKey(1), child: _myTime()),
+    if (!childMode && s.isNotEmpty && state != 'OPEN') return const LockScreen(inApp: true);
+    return PopScope(
+      canPop: false,
+      // Back: another tab → Home; Home in Child Mode → Parent PIN; Home on the child's phone → leave the app
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (tab != 0) return setState(() => tab = 0);
+        if (childMode) return _parent();
+        SystemNavigator.pop();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: PhoneWidth(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: KeyedSubtree(
+                key: ValueKey(tab),
+                child: switch (tab) {
+                  0 => _hub(),
+                  1 => _myTime(),
+                  2 => const _SoonTab(
+                    '🎁',
+                    'Reward Shop',
+                    'Spend the stars you earn from missions on real rewards from your family.',
+                  ),
+                  _ => const _SoonTab(
+                    '📸',
+                    'My photos',
+                    'Your mission photos will live here: drawings, Lego, cakes and more!',
+                  ),
+                },
+              ),
+            ),
           ),
         ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: tab,
+          backgroundColor: Colors.white,
+          indicatorColor: const Color(0xFFFFF1CC),
+          height: 70,
+          onDestinationSelected: (i) {
+            HapticFeedback.selectionClick();
+            setState(() => tab = i);
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded, color: Color(0xFFB7791F)),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.timer_outlined),
+              selectedIcon: Icon(Icons.timer_rounded, color: Color(0xFFB7791F)),
+              label: 'My time',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.storefront_outlined),
+              selectedIcon: Icon(Icons.storefront_rounded, color: Color(0xFFB7791F)),
+              label: 'Shop',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.photo_library_outlined),
+              selectedIcon: Icon(Icons.photo_library_rounded, color: Color(0xFFB7791F)),
+              label: 'My photos',
+            ),
+          ],
+        ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFFFF1CC),
-        height: 70,
-        onDestinationSelected: (i) {
-          HapticFeedback.selectionClick();
-          setState(() => tab = i);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded, color: Color(0xFFB7791F)),
-            label: 'Hub',
+    );
+  }
+
+  Widget _roundButton(IconData icon, String tip, VoidCallback onTap, {String? label}) => Material(
+    color: Colors.white,
+    shape: const StadiumBorder(),
+    elevation: 0,
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: Tooltip(
+        message: tip,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: label == null ? 10 : 14, vertical: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: navy, size: 22),
+              if (label != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: const TextStyle(fontWeight: FontWeight.w900, color: navy),
+                ),
+              ],
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.timer_outlined),
-            selectedIcon: Icon(Icons.timer_rounded, color: Color(0xFFB7791F)),
-            label: 'My time',
-          ),
-        ],
+        ),
       ),
     ),
   );
@@ -352,161 +450,203 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   Widget _hub() {
     final locked = state != 'OPEN';
     final share = allowed == 0 ? 0.0 : (used / allowed).clamp(0.0, 1.0);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-      children: [
-        Row(
+    return LayoutBuilder(
+      builder: (context, box) {
+        final hero = (box.maxWidth * 0.32).clamp(96.0, 150.0);
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
           children: [
-            const Chip2('✓ Protected', color: green, background: greenBg, small: true),
-            const Spacer(),
-            // C-08 My hero (the child's own settings)
-            Material(
-              color: Colors.white,
-              shape: const CircleBorder(),
-              child: IconButton(
-                tooltip: 'My hero',
-                icon: const Icon(Icons.settings_rounded, color: navy),
-                onPressed: () async {
-                  final k = await Navigator.of(context).push<String>(fadeRoute(MyHeroScreen(l, current: character)));
-                  if (k != null && mounted) setState(() => myHero = k);
-                },
-              ),
+            Row(
+              children: [
+                childMode
+                    ? Chip2(
+                        "🏠 On $who's phone",
+                        color: const Color(0xFF8A5A00),
+                        background: const Color(0xFFFFF1CC),
+                        small: true,
+                      )
+                    : const Chip2('✓ Protected', color: green, background: greenBg, small: true),
+                const Spacer(),
+                _roundButton(Icons.face_retouching_natural_rounded, 'My hero', _myHero),
+                if (childMode) ...[
+                  const SizedBox(width: 8),
+                  _roundButton(Icons.lock_rounded, 'Back to the parent (PIN)', _parent, label: 'Parent'),
+                ],
+              ],
             ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        PopIn(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Bob(height: 7, child: heroPicture(character, 112)),
-              const SizedBox(width: 10),
-              Expanded(child: _SpeechBubble(_bubble)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        PopIn(
-          delay: 90,
-          child: Pressable(
-            onTap: () => setState(() => tab = 1),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: locked
-                      ? const [Color(0xFFFFE9E6), Color(0xFFFFF4F2)]
-                      : const [Color(0xFFE3F0FD), Color(0xFFF1F8FF)],
-                ),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: 14),
+            PopIn(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Row(
-                    children: [
-                      Text(locked ? '🔒' : '⏳', style: const TextStyle(fontSize: 22)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(switch (state) {
-                          'MANUAL' => '$who locked your phone',
-                          'TIME_UP' => "Time's up for today",
-                          'SCHEDULE' => '${s['name'] ?? 'Quiet time'} 🌙',
-                          _ => 'Time left today',
-                        }, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy)),
-                      ),
-                      if (!locked && minutesLeft != null || !locked && s.isEmpty)
-                        Text(
-                          _hm(left),
-                          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: navy),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: share),
-                    duration: const Duration(milliseconds: 900),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, v, _) => ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: v,
-                        minHeight: 12,
-                        backgroundColor: Colors.white,
-                        color: locked ? red : blue,
-                      ),
+                  GestureDetector(
+                    onTap: _myHero,
+                    child: Bob(
+                      height: 6,
+                      stopAfter: const Duration(seconds: 10),
+                      child: HeroFace(character, size: hero),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Used ${_hm(used)} of ${_hm(allowed)} today',
-                    style: const TextStyle(fontSize: 13.5, color: grey, fontWeight: FontWeight.w600),
-                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: _SpeechBubble(_bubble)),
                 ],
               ),
             ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        PopIn(
-          delay: 180,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF6DB),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFFFFE29A), width: 1.5),
+            const SizedBox(height: 18),
+            PopIn(
+              delay: 90,
+              child: childMode
+                  ? Container(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFFE3F0FD), Color(0xFFF1F8FF)]),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        children: [
+                          const Text('🎈', style: TextStyle(fontSize: 30)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Free play time with $who. No timer on this phone!',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Pressable(
+                      onTap: () => setState(() => tab = 1),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: locked
+                                ? const [Color(0xFFFFE9E6), Color(0xFFFFF4F2)]
+                                : const [Color(0xFFE3F0FD), Color(0xFFF1F8FF)],
+                          ),
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(locked ? '🔒' : '⏳', style: const TextStyle(fontSize: 22)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(switch (state) {
+                                    'MANUAL' => '$who paused your phone',
+                                    'TIME_UP' => "Time's up for today",
+                                    'SCHEDULE' => '${s['name'] ?? 'Quiet time'} 🌙',
+                                    _ => 'Time left today',
+                                  }, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy)),
+                                ),
+                                if (!locked && minutesLeft != null || !locked && s.isEmpty)
+                                  Text(
+                                    _hm(left),
+                                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: navy),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0, end: share),
+                              duration: const Duration(milliseconds: 900),
+                              curve: Curves.easeOutCubic,
+                              builder: (_, v, _) => ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: LinearProgressIndicator(
+                                  value: v,
+                                  minHeight: 12,
+                                  backgroundColor: Colors.white,
+                                  color: locked ? red : blue,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Used ${_hm(used)} of ${_hm(allowed)} today',
+                              style: const TextStyle(fontSize: 13.5, color: grey, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
             ),
-            child: Row(
-              children: [
-                const Text('🎯', style: TextStyle(fontSize: 34)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Missions are coming soon!',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navy),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'Fun real-life missions from $who. Each one gives you extra time ⭐',
-                        style: const TextStyle(fontSize: 13.5, color: Color(0xFF8A5A00), fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
+            const SizedBox(height: 14),
+            PopIn(
+              delay: 180,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF6DB),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0xFFFFE29A), width: 1.5),
                 ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        PopIn(
-          delay: 270,
-          child: Row(
-            children: [
-              Expanded(
-                child: _Tile(
-                  '🎁',
-                  'Reward Shop',
-                  'Soon',
-                  onTap: () => toast(context, 'The Reward Shop opens with missions!', info: true, above: 12),
+                child: Row(
+                  children: [
+                    const Text('🎯', style: TextStyle(fontSize: 34)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Missions are coming soon!',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navy),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Fun real-life missions from $who. Each one gives you extra time ⭐',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: Color(0xFF8A5A00),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(child: _Tile('📞', 'Call $who', 'Always works', onTap: _call)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 26),
-        Center(child: ResetButton(link: l)),
-      ],
+            ),
+            const SizedBox(height: 14),
+            PopIn(
+              delay: 270,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _Tile(
+                      '💌',
+                      'Messages',
+                      'From $who · Soon',
+                      onTap: () => toast(context, 'Messages from $who are coming soon!', info: true, above: 12),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: _Tile('🎁', 'Reward Shop', 'Soon', onTap: () => setState(() => tab = 2))),
+                ],
+              ),
+            ),
+            if (!childMode) ...[const SizedBox(height: 26), Center(child: ResetButton(link: l!))],
+          ],
+        );
+      },
     );
   }
 
   // ---- C-07 My time ----
   Widget _myTime() {
+    if (childMode) {
+      return _SoonTab(
+        '🎈',
+        'No timer here',
+        "On $who's phone you play together, so there is no time limit. Your own phone counts your time.",
+        soon: false,
+      );
+    }
     final schedules = [for (final x in (s['schedules'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
     final share = allowed == 0 ? 0.0 : (left / allowed).clamp(0.0, 1.0);
     final h = left ~/ 60, m = left % 60;
@@ -604,6 +744,57 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     if (d.length == 7 || d.isEmpty) return 'every day';
     return d.map((x) => x[0] + x.substring(1).toLowerCase()).join(', ');
   }
+}
+
+/// A tab that is coming soon (Shop, My photos), or a friendly note.
+class _SoonTab extends StatelessWidget {
+  final String emoji, title, text;
+  final bool soon;
+  const _SoonTab(this.emoji, this.title, this.text, {this.soon = true});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 140,
+            height: 140,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: Color(0xFFFFF1CC), shape: BoxShape.circle),
+            child: Bob(
+              stopAfter: const Duration(seconds: 6),
+              child: Text(emoji, style: const TextStyle(fontSize: 64)),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: navy),
+          ),
+          if (soon) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(color: const Color(0xFFF1ECFF), borderRadius: BorderRadius.circular(12)),
+              child: const Text(
+                'Coming soon',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF5B45D9)),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15.5, color: grey, fontWeight: FontWeight.w600, height: 1.4),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The white bubble next to the hero.

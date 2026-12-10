@@ -1,0 +1,100 @@
+// Renders the new child screens and the parent Settings at many screen sizes (phone → tablet,
+// portrait and landscape), fails on any overflow, and saves a picture of each (build/screen_shots/*.png).
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:goplay_test/api.dart';
+import 'package:goplay_test/screens/child_hub_screen.dart';
+import 'package:goplay_test/screens/child_mode_screens.dart';
+import 'package:goplay_test/screens/my_hero_screen.dart';
+import 'package:goplay_test/screens/settings_screens.dart';
+import 'package:goplay_test/theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+Future<void> _fonts() async {
+  final f = FontLoader('Nunito');
+  for (final w in ['400', '600', '700', '800', '900']) {
+    final file = File('assets/fonts/Nunito-$w.ttf');
+    if (file.existsSync()) f.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+  }
+  await f.load();
+}
+
+void main() {
+  final sizes = {
+    'phone_small': const Size(320, 568),
+    'phone': const Size(360, 740),
+    'phone_landscape': const Size(740, 360),
+    'tablet': const Size(800, 1280),
+    'tablet_landscape': const Size(1280, 800),
+  };
+  const kid = ChildModeKid(childId: 'c1', name: 'Ali', character: 'k6_girl_purple', callMe: 'Dad');
+  final me = Me.fromJson({
+    'id': 'p1',
+    'name': 'Youssef',
+    'email': 'parent@example.com',
+    'phone': '01000000000',
+    'hasPin': true,
+    'setup': {'step': 'DONE'},
+  });
+  final screens = <String, Widget Function()>{
+    'childmode_home': () => const ChildReadyScreen.childMode(kid),
+    'my_hero': () => MyHeroScreen(current: 'k1_boy_yellow', save: (_) async {}),
+    'settings': () => Scaffold(
+      body: SafeArea(
+        child: SettingsTab(
+          me: me,
+          kids: [(Child('c1', 'Ali', 'AGE_6_8', 'k3_boy_red', const []), null)],
+          onChanged: () {},
+        ),
+      ),
+    ),
+  };
+
+  setUpAll(_fonts);
+
+  for (final sc in screens.entries) {
+    for (final sz in sizes.entries) {
+      testWidgets('${sc.key} ${sz.key}', (t) async {
+        t.view.physicalSize = sz.value * 2;
+        t.view.devicePixelRatio = 2;
+        addTearDown(t.view.reset);
+        final key = GlobalKey();
+        await t.runAsync(() async {
+          await t.pumpWidget(
+            RepaintBoundary(
+              key: key,
+              child: MaterialApp(theme: theme, home: sc.value()),
+            ),
+          );
+          for (final e in find.byType(Image).evaluate()) {
+            await precacheImage((e.widget as Image).image, e);
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 700)); // PopIn waits on real timers here
+        });
+        for (var i = 0; i < 12; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.runAsync(() async {
+          for (final e in find.byType(Image).evaluate()) {
+            await precacheImage((e.widget as Image).image, e); // pictures that popped in just now
+          }
+        });
+        await t.pump(const Duration(milliseconds: 100));
+        expect(t.takeException(), isNull);
+        await t.runAsync(() async {
+          final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final img = await b.toImage(pixelRatio: 1);
+          final png = await img.toByteData(format: ui.ImageByteFormat.png);
+          final f = File('build/screen_shots/${sc.key}_${sz.key}.png')..createSync(recursive: true);
+          f.writeAsBytesSync(png!.buffer.asUint8List());
+        });
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 12)); // let the timers finish
+      });
+    }
+  }
+}
