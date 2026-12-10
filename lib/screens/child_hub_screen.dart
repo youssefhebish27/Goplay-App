@@ -484,7 +484,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
                     child: Bob(
                       height: 6,
                       stopAfter: const Duration(seconds: 10),
-                      child: HeroFace(character, size: hero),
+                      child: HeroFace(character, size: hero, mood: 'hi'),
                     ),
                   ),
                   const SizedBox(width: 12),

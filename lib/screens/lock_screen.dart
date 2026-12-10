@@ -28,9 +28,16 @@ class LockScreen extends StatefulWidget {
 /// Everything that changes between the three kinds of lock.
 class _Look {
   final bool night;
-  final String chip, title, line;
+  final String chip, title, line, mood;
   final List<String> ideas;
-  const _Look({required this.night, required this.chip, required this.title, required this.line, required this.ideas});
+  const _Look({
+    required this.mood,
+    required this.night,
+    required this.chip,
+    required this.title,
+    required this.line,
+    required this.ideas,
+  });
 }
 
 class _LockScreenState extends State<LockScreen> {
@@ -61,6 +68,7 @@ class _LockScreenState extends State<LockScreen> {
     final until = s['until'] is int ? s['until'] as int : null;
     return switch (s['state'] as String?) {
       'TIME_UP' => const _Look(
+        mood: 'star',
         night: false,
         chip: "⏳  Time's up",
         title: "That's all for today",
@@ -68,6 +76,7 @@ class _LockScreenState extends State<LockScreen> {
         ideas: _day,
       ),
       'SCHEDULE' => _Look(
+        mood: 'sleep',
         night: true,
         chip: '🌙  ${s['name'] ?? 'Quiet time'}',
         title: name.isEmpty ? 'Sleep well!' : 'Sleep well, $name!',
@@ -75,6 +84,7 @@ class _LockScreenState extends State<LockScreen> {
         ideas: const ['📖 A bedtime story', '🧸 Cuddle time', '🦷 Brush your teeth', '💭 Sweet dreams'],
       ),
       _ => _Look(
+        mood: 'break',
         night: false,
         chip: '⏸  Phone break',
         title: 'Time for a little break',
@@ -252,7 +262,7 @@ class _Top extends StatelessWidget {
         ),
       ),
       SizedBox(height: 16 * k),
-      _HeroFrame(character: character, color: heroColor, size: heroSize, night: look.night),
+      _HeroFrame(character: character, color: heroColor, size: heroSize, night: look.night, mood: look.mood),
       SizedBox(height: 16 * k),
       Text(
         look.title,
@@ -272,11 +282,11 @@ class _Top extends StatelessWidget {
 /// The hero's round portrait.
 /// Breathes for a few seconds, then rests (the lock can stay up for hours); a tap wakes it up.
 class _HeroFrame extends StatefulWidget {
-  final String? character;
+  final String? character, mood;
   final Color color;
   final double size;
   final bool night;
-  const _HeroFrame({required this.character, required this.color, required this.size, required this.night});
+  const _HeroFrame({required this.character, required this.color, required this.size, required this.night, this.mood});
 
   @override
   State<_HeroFrame> createState() => _HeroFrameState();
@@ -320,7 +330,7 @@ class _HeroFrameState extends State<_HeroFrame> with SingleTickerProviderStateMi
         builder: (_, child) =>
             Transform.translate(offset: Offset(0, -d * 0.03 * Curves.easeInOut.transform(c.value)), child: child),
         child: RepaintBoundary(
-          child: HeroFace(widget.character, size: d, glow: widget.night ? null : widget.color),
+          child: HeroFace(widget.character, size: d, glow: widget.night ? null : widget.color, mood: widget.mood),
         ),
       ),
     );

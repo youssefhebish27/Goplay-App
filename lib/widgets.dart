@@ -1,4 +1,7 @@
 // Small pieces used by several screens.
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -382,10 +385,51 @@ class HeroFace extends StatelessWidget {
   final String? character;
   final double size;
   final Color? glow;
-  const HeroFace(this.character, {super.key, required this.size, this.glow});
+
+  /// A small mood touch on the picture: 'sleep' (moon + floating Z z), 'star' (time's up, well done),
+  /// 'break' (a palette: go do something fun), 'hi' (a wave). Null: just the hero.
+  final String? mood;
+  const HeroFace(this.character, {super.key, required this.size, this.glow, this.mood});
 
   @override
   Widget build(BuildContext context) {
+    final face = _face(context);
+    final m = mood;
+    if (m == null || character == null) return face;
+    final badge = size * 0.30;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          face,
+          if (m == 'sleep')
+            Positioned(
+              right: -size * 0.02,
+              top: -size * 0.10,
+              child: _Zzz(size: size * 0.34),
+            ),
+          PositionedDirectional(
+            end: -badge * 0.05,
+            bottom: size * 0.02,
+            child: _MoodBadge(
+              switch (m) {
+                'sleep' => '🌙',
+                'star' => '⭐',
+                'break' => '🎨',
+                _ => '👋',
+              },
+              size: badge,
+              wave: m == 'hi',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _face(BuildContext context) {
     final c = character;
     if (c == null) return HeroShuffle(radius: size / 2);
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -407,6 +451,133 @@ class HeroFace extends StatelessWidget {
         ],
       ),
       child: picture,
+    );
+  }
+}
+
+/// The white round badge on the hero with one emoji; the wave rocks a few times, then rests.
+class _MoodBadge extends StatefulWidget {
+  final String emoji;
+  final double size;
+  final bool wave;
+  const _MoodBadge(this.emoji, {required this.size, this.wave = false});
+
+  @override
+  State<_MoodBadge> createState() => _MoodBadgeState();
+}
+
+class _MoodBadgeState extends State<_MoodBadge> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  @override
+  void initState() {
+    super.initState();
+    c.forward(); // pop in
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.size;
+    return AnimatedBuilder(
+      animation: c,
+      builder: (_, child) {
+        final v = c.value;
+        final pop = Curves.elasticOut.transform((v * 1.6).clamp(0.0, 1.0));
+        final rock = widget.wave ? math.sin(v * math.pi * 6) * 0.35 * (1 - v) : 0.0;
+        return Transform.scale(
+          scale: pop,
+          child: Transform.rotate(angle: rock, child: child),
+        );
+      },
+      child: Container(
+        width: d,
+        height: d,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFFE8EDF4), width: d * 0.04),
+          boxShadow: [BoxShadow(color: const Color(0x260B1B3F), blurRadius: d * 0.25, offset: Offset(0, d * 0.08))],
+        ),
+        child: Text(widget.emoji, style: TextStyle(fontSize: d * 0.52, height: 1.1)),
+      ),
+    );
+  }
+}
+
+/// "z Z z" floating up from a sleeping hero: a few rounds, then it rests (the lock can stay up for hours).
+class _Zzz extends StatefulWidget {
+  final double size;
+  const _Zzz({required this.size});
+
+  @override
+  State<_Zzz> createState() => _ZzzState();
+}
+
+class _ZzzState extends State<_Zzz> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+  Timer? rest;
+
+  @override
+  void initState() {
+    super.initState();
+    c.repeat();
+    rest = Timer(const Duration(seconds: 10), () {
+      if (mounted) c.animateTo(0.55, duration: const Duration(milliseconds: 600)); // stop with the Z's showing
+    });
+  }
+
+  @override
+  void dispose() {
+    rest?.cancel();
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.size;
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: d,
+          height: d,
+          child: AnimatedBuilder(
+            animation: c,
+            builder: (_, _) => Stack(
+              clipBehavior: Clip.none,
+              children: [
+                for (var i = 0; i < 3; i++)
+                  () {
+                    final t = (c.value + i / 3) % 1.0;
+                    return Positioned(
+                      left: d * (0.05 + 0.32 * i) + math.sin(t * math.pi * 2) * d * 0.05,
+                      bottom: d * 0.75 * t,
+                      child: Opacity(
+                        opacity: math.sin(t * math.pi).clamp(0.0, 1.0),
+                        child: Text(
+                          i == 1 ? 'Z' : 'z',
+                          style: TextStyle(
+                            fontSize: d * (0.30 + 0.10 * i),
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                            shadows: const [Shadow(color: Color(0x660B1B3F), blurRadius: 6)],
+                          ),
+                        ),
+                      ),
+                    );
+                  }(),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
