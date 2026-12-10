@@ -66,7 +66,24 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted) return;
     if (reset != null) return goTo(context, NewPasswordScreen(token: reset)); // P-05
-    if (link == null) return goTo(context, const LanguageScreen());
+    if (link == null) {
+      // a parent who logged in before goes straight back in (Home, or the setup step they stopped at)
+      await Api.loadToken();
+      if (Api.token != null) {
+        try {
+          final me = await Api.me();
+          Setup.reset();
+          if (mounted) await openStep(context, me);
+          return;
+        } on ApiError catch (e) {
+          if (e.status == 401 || e.status == 404) await Api.logout(); // password changed / account gone
+        } catch (_) {
+          // no server right now: start from the beginning
+        }
+      }
+      if (mounted) goTo(context, const LanguageScreen());
+      return;
+    }
     // child phone: protection not finished → C-02 · finished → the child's screen
     final s = await Guard.permissions();
     final ready = requiredPerms.every((p) => s[p.key] == true);

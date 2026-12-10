@@ -131,82 +131,86 @@ class _LockScreenState extends State<LockScreen> {
           child: CustomPaint(
             painter: _Sky(night: l.night, tint: heroColor),
             child: SafeArea(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final w = box.maxWidth, h = box.maxHeight;
-                  final wide = w > h && w >= 560; // landscape phone or tablet
-                  // one scale for text and spacing, from the shorter side (360 dp phone = 1.0)
-                  final k = (math.min(w, h) / 360).clamp(0.85, 1.4);
-                  final hero = wide ? math.min(h * 0.42, w * 0.26) : (math.min(w * 0.46, h * 0.25)).clamp(96.0, 230.0);
+              child: s.isEmpty
+                  ? const SizedBox.expand() // the state arrives in a moment: no flash of the wrong lock
+                  : LayoutBuilder(
+                      builder: (context, box) {
+                        final w = box.maxWidth, h = box.maxHeight;
+                        final wide = w > h && w >= 560; // landscape phone or tablet
+                        // one scale for text and spacing, from the shorter side (360 dp phone = 1.0)
+                        final k = (math.min(w, h) / 360).clamp(0.85, 1.4);
+                        final hero = wide
+                            ? math.min(h * 0.42, w * 0.26)
+                            : (math.min(w * 0.46, h * 0.25)).clamp(96.0, 300.0);
 
-                  final top = _Top(
-                    look: l,
-                    character: character,
-                    heroColor: heroColor,
-                    heroSize: hero,
-                    k: k,
-                    ink: ink,
-                    soft: soft,
-                  );
-                  final middle = Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _TimeCard(until: until, night: l.night, k: k, who: who, timeUp: s['state'] == 'TIME_UP'),
-                      SizedBox(height: 14 * k),
-                      _Ideas(l.ideas, night: l.night, k: k),
-                    ],
-                  );
-                  final buttons = _Buttons(who: who, phone: s['parentPhone'] as String?, night: l.night, k: k);
+                        final top = _Top(
+                          look: l,
+                          character: character,
+                          heroColor: heroColor,
+                          heroSize: hero,
+                          k: k,
+                          ink: ink,
+                          soft: soft,
+                        );
+                        final middle = Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _TimeCard(until: until, night: l.night, k: k, who: who, timeUp: s['state'] == 'TIME_UP'),
+                            SizedBox(height: 14 * k),
+                            _Ideas(l.ideas, night: l.night, k: k),
+                          ],
+                        );
+                        final buttons = _Buttons(who: who, phone: s['parentPhone'] as String?, night: l.night, k: k);
 
-                  final pad = EdgeInsets.symmetric(horizontal: (w * 0.06).clamp(16.0, 40.0), vertical: 12 * k);
-                  if (wide) {
-                    return Padding(
-                      padding: pad,
-                      child: Row(
-                        children: [
-                          Expanded(child: _fit(top)),
-                          SizedBox(width: 24 * k),
-                          Expanded(
-                            child: Column(
+                        final pad = EdgeInsets.symmetric(horizontal: (w * 0.06).clamp(16.0, 40.0), vertical: 12 * k);
+                        if (wide) {
+                          return Padding(
+                            padding: pad,
+                            child: Row(
                               children: [
-                                Expanded(child: _fit(middle)),
-                                buttons,
+                                Expanded(child: _fit(top)),
+                                SizedBox(width: 24 * k),
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      Expanded(child: _fit(middle)),
+                                      buttons,
+                                    ],
+                                  ),
+                                ),
                               ],
                             ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
-                      child: Padding(
-                        padding: pad,
-                        child: Column(
-                          children: [
-                            // everything above the buttons: centred, and it scrolls only if the screen is very short
-                            Expanded(
-                              child: _fit(
-                                Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    top,
-                                    SizedBox(height: 18 * k),
-                                    middle,
-                                  ],
-                                ),
+                          );
+                        }
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: Padding(
+                              padding: pad,
+                              child: Column(
+                                children: [
+                                  // everything above the buttons: centred, and it scrolls only if the screen is very short
+                                  Expanded(
+                                    child: _fit(
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          top,
+                                          SizedBox(height: 18 * k),
+                                          middle,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(height: 12 * k),
+                                  buttons,
+                                ],
                               ),
                             ),
-                            SizedBox(height: 12 * k),
-                            buttons,
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
           ),
         ),
