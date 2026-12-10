@@ -218,6 +218,10 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                     children: [
+                      if (widget.pairing.character != null) ...[
+                        Center(child: HeroFace(widget.pairing.character!, size: 112, mood: 'protect')),
+                        const SizedBox(height: 12),
+                      ],
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(

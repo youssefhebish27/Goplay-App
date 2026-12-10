@@ -400,7 +400,7 @@ class ChildHiScreen extends StatelessWidget {
             child: Column(
               children: [
                 const Spacer(flex: 2),
-                heroPicture(link.character, 210),
+                heroPicture(link.character, 210, mood: 'hi'),
                 const SizedBox(height: 26),
                 Text(
                   'Hi ${link.childName}! 👋',

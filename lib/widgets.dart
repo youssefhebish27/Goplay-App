@@ -375,8 +375,8 @@ class HeroAvatar extends StatelessWidget {
 }
 
 /// The hero as a big picture (Child Mode, the child's phone), or the shuffling heroes before the pick.
-Widget heroPicture(String? character, double size) =>
-    character == null ? HeroAvatar(null, radius: size / 2) : HeroFace(character, size: size);
+Widget heroPicture(String? character, double size, {String? mood}) =>
+    character == null ? HeroAvatar(null, radius: size / 2) : HeroFace(character, size: size, mood: mood);
 
 /// The child's hero: one clean round portrait per hero (its own ring and its own colour behind it).
 /// The pictures look to the right, toward the text after them; in Arabic the text is on the left,
