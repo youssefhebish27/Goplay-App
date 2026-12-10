@@ -14,3 +14,7 @@ export const remove = async (req, res) => {
 export const protection = async (req, res) => {
   res.json({ data: await service.reportProtection(req.device, req.body) });
 };
+
+export const character = async (req, res) => {
+  res.json({ data: await service.setCharacter(req.user.childId, req.body.character) });
+};

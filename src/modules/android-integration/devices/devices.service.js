@@ -54,3 +54,9 @@ export const reportProtection = async (device, perms) => {
   });
   return { protectionOk: ok, missing };
 };
+
+// -> The child picks their own hero (from their phone, device token)
+export const setCharacter = async (childId, character) => {
+  const child = await prisma.child.update({ where: { id: childId }, data: { character }, select: { id: true, name: true, character: true } });
+  return child;
+};

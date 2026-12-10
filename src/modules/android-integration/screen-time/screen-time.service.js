@@ -70,6 +70,14 @@ export const lockNow = async (parentId, childId, minutes) => {
   return { lockedUntil, delivered: false };
 };
 
+// -> P-16b Add time: more minutes for today only (the phone gets it with the next policy)
+export const addTime = async (parentId, childId, minutes) => {
+  await getOwnChild(parentId, childId);
+  await prisma.bonusTime.create({ data: { childId, date: new Date(cairoDate()), minutes } });
+  await policyChanged(childId);
+  return screenTime(parentId, childId);
+};
+
 // -> P-15b Unlock now: ends the manual lock at once
 export const unlock = async (parentId, childId) => {
   await getOwnChild(parentId, childId);

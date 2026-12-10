@@ -14,6 +14,7 @@ export const registerSchema = z.object({
     // -> Password must be at least 8 chars and contain both letters and numbers
     password: z.string()
       .min(8, "Password must be at least 8 characters")
+      .max(72, "Password is too long")
       .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Password must contain at least one letter and one number"),
   }),
 });

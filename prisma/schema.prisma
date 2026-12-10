@@ -97,7 +97,7 @@ model Child {
   name          String
   ageGroup      AgeGroup
   interests     String[] // Category.key values
-  character     String   @default("k1_boy_yellow") // k1_boy_yellow ... k6_girl_purple
+  character     String? // k1_boy_yellow ... k6_girl_purple; null until the child picks their hero
   pointsBalance Int      @default(0)
   createdAt     DateTime @default(now())
 

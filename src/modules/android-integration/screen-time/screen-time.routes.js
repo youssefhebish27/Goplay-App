@@ -3,7 +3,7 @@
 import { Router } from "express";
 import { auth } from "../../../middleware/auth.js";
 import { validate } from "../../../middleware/validate.js";
-import { lockSchema, childIdSchema } from "./screen-time.schema.js";
+import { lockSchema, childIdSchema, bonusSchema } from "./screen-time.schema.js";
 import * as ctrl from "./screen-time.controller.js";
 
 export const screenTimeRoutes = Router();
@@ -86,3 +86,22 @@ screenTimeRoutes.get("/children/:id/screen-time", auth("parent"), validate(child
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  */
 screenTimeRoutes.get("/child/policy", auth("device"), ctrl.policy);
+
+/**
+ * @swagger
+ * /api/v1/children/{id}/bonus:
+ *   post:
+ *     summary: Add time for today
+ *     description: "Gives the child 15, 30 or 60 more minutes today only. The child's phone gets it with its next check. Answers with the new screen time."
+ *     tags: [Screen time]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
+ *     requestBody:
+ *       required: true
+ *       content: { application/json: { schema: { type: object, required: [minutes], properties: { minutes: { type: integer, enum: [15, 30, 60] } } } } }
+ *     responses:
+ *       201: { description: "Added. Same answer as GET /children/{id}/screen-time." }
+ *       400: { description: "VALIDATION_ERROR - minutes must be 15, 30 or 60" }
+ *       404: { description: "CHILD_NOT_FOUND" }
+ */
+screenTimeRoutes.post("/children/:id/bonus", auth("parent"), validate(bonusSchema), ctrl.addTime);

@@ -3,7 +3,7 @@
 import { Router } from "express";
 import { auth } from "../../../middleware/auth.js";
 import { validate } from "../../../middleware/validate.js";
-import { idSchema, protectionSchema } from "./devices.schema.js";
+import { idSchema, protectionSchema, characterSchema } from "./devices.schema.js";
 import * as ctrl from "./devices.controller.js";
 
 export const devicesRoutes = Router();
@@ -81,3 +81,21 @@ devicesRoutes.delete("/devices/:id", auth("parent"), validate(idSchema), ctrl.re
  *                 data: { type: object, properties: { protectionOk: { type: boolean, example: true }, missing: { type: array, items: { type: string }, example: [] } } }
  */
 devicesRoutes.post("/child/protection", auth("device"), validate(protectionSchema), ctrl.protection);
+
+/**
+ * @swagger
+ * /api/v1/child/character:
+ *   put:
+ *     summary: The child picks their hero
+ *     description: "Called by the child's phone the first time the child opens GoPlay. The parent no longer picks the character."
+ *     tags: [Child phone]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content: { application/json: { schema: { type: object, required: [character], properties: { character: { type: string, example: "k4_girl_pink" } } } } }
+ *     responses:
+ *       200: { description: "{ data: { id, name, character } }" }
+ *       400: { description: "VALIDATION_ERROR - unknown character" }
+ *       401: { description: "DEVICE_REVOKED - this phone was disconnected" }
+ */
+devicesRoutes.put("/child/character", auth("device"), validate(characterSchema), ctrl.character);
