@@ -1,0 +1,303 @@
+// Talks to the real goplay-backend.
+// Build with: --dart-define=API_URL=http://<laptop IP>:5000/api/v1
+import 'dart:convert';
+import 'dart:io';
+
+import 'guard.dart';
+import 'lang.dart';
+import 'server.dart';
+import 'store.dart';
+
+/// The app finds the server on the Wi-Fi by itself (server.dart); --dart-define=API_URL is only the first guess.
+String get apiUrl => Server.url;
+
+class ApiError implements Exception {
+  final int status;
+  final String code;
+  final String message;
+  final Map<String, dynamic> details;
+  ApiError(this.status, this.code, this.message, [this.details = const {}]);
+
+  /// Seconds to wait (429 TOO_MANY_ATTEMPTS / TOO_MANY_REQUESTS / PIN_LOCKED).
+  int get retryAfterSec => (details['retryAfterSec'] as num?)?.toInt() ?? 60;
+
+  /// A short line for the parent, in the app's language.
+  String get friendly => switch (code) {
+    'NETWORK' => tr(
+      "Can't reach the GoPlay server. Check the Wi-Fi and that the server is running.",
+      'مش قادرين نوصل لسيرفر GoPlay. اتأكد من الواي فاي وإن السيرفر شغال.',
+    ),
+    'SERVER_ERROR' => tr('Something went wrong. Try again.', 'حصلت مشكلة. جرّب تاني.'),
+    _ => message,
+  };
+
+  @override
+  String toString() => '$code: $message';
+}
+
+/// What the child phone learns after connecting (C-01s "Hi Ali!"). Saved on the phone while it is connected.
+class ChildLink {
+  final String deviceToken, deviceId, childName, character, kidsCallMe;
+  final int todayLimitMin;
+  const ChildLink({
+    required this.deviceToken,
+    required this.deviceId,
+    required this.childName,
+    required this.character,
+    required this.kidsCallMe,
+    required this.todayLimitMin,
+  });
+
+  /// From the server answer: { deviceToken, deviceId, child, policy }.
+  factory ChildLink.fromServer(Map<String, dynamic> d) {
+    final child = d['child'] as Map<String, dynamic>;
+    final policy = d['policy'] as Map<String, dynamic>?;
+    final parent = policy?['parent'] as Map<String, dynamic>?;
+    return ChildLink(
+      deviceToken: d['deviceToken'] as String,
+      deviceId: d['deviceId'] as String,
+      childName: child['name'] as String,
+      character: child['character'] as String? ?? 'k1_boy_yellow',
+      kidsCallMe: parent?['kidsCallMe'] as String? ?? 'Mum',
+      todayLimitMin: policy?['todayLimitMin'] as int? ?? 180,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'deviceToken': deviceToken,
+    'deviceId': deviceId,
+    'childName': childName,
+    'character': character,
+    'kidsCallMe': kidsCallMe,
+    'todayLimitMin': todayLimitMin,
+  };
+
+  factory ChildLink.fromJson(Map<String, dynamic> j) => ChildLink(
+    deviceToken: j['deviceToken'] as String,
+    deviceId: j['deviceId'] as String,
+    childName: j['childName'] as String,
+    character: j['character'] as String,
+    kidsCallMe: j['kidsCallMe'] as String,
+    todayLimitMin: j['todayLimitMin'] as int? ?? 180,
+  );
+
+  /// The phone stays connected after the app closes: the next launch opens "Hi Ali!" again.
+  static Future<ChildLink?> load() async {
+    final raw = await Store.get('pairing');
+    if (raw == null) return null;
+    try {
+      return ChildLink.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> save() => Store.set('pairing', jsonEncode(toJson()));
+  static Future<void> clear() => Store.remove('pairing');
+}
+
+/// GET /me
+class Me {
+  final String id, name, email;
+  final String? phone, kidsCallMe;
+  final bool hasPin;
+  final String step; // PIN · CHILD · RULES · CONNECT · DONE
+  final String? setupChildId;
+  Me.fromJson(Map<String, dynamic> j)
+    : id = j['id'] as String,
+      name = j['name'] as String,
+      email = j['email'] as String,
+      phone = j['phone'] as String?,
+      kidsCallMe = j['kidsCallMe'] as String?,
+      hasPin = j['hasPin'] == true,
+      step = j['setup']['step'] as String,
+      setupChildId = j['setup']['childId'] as String?;
+}
+
+class Child {
+  final String id, name, ageGroup, character;
+  final List<String> interests;
+  Child(this.id, this.name, this.ageGroup, this.character, this.interests);
+  factory Child.fromJson(Map<String, dynamic> j) => Child(
+    j['id'] as String,
+    j['name'] as String,
+    j['ageGroup'] as String,
+    j['character'] as String? ?? 'k1_boy_yellow',
+    [for (final i in (j['interests'] as List? ?? [])) i as String],
+  );
+}
+
+class Device {
+  final String id, model;
+  final String? androidVersion;
+  final bool protectionOk;
+  Device(this.id, this.model, this.androidVersion, this.protectionOk);
+  factory Device.fromJson(Map<String, dynamic> j) =>
+      Device(j['id'] as String, j['model'] as String, j['androidVersion'] as String?, j['protectionOk'] == true);
+
+  /// "Samsung SM-T585 · Android 8.1.0" (Android gives the maker in small letters: "samsung")
+  String get details {
+    final m = model.isEmpty ? model : model[0].toUpperCase() + model.substring(1);
+    return androidVersion == null ? m : '$m · Android $androidVersion';
+  }
+}
+
+class PairingCode {
+  final String code, qr;
+  final DateTime expiresAt;
+  PairingCode(this.code, this.qr, this.expiresAt);
+}
+
+class Rules {
+  final int schoolDayLimitMin, weekendLimitMin;
+  Rules(this.schoolDayLimitMin, this.weekendLimitMin);
+}
+
+class Api {
+  static String? token;
+
+  static Future<void> loadToken() async => token = await Store.get('token');
+
+  /// The logged-in parent's id, read from the login token ({ id } in the JWT), for /parents/{id}.
+  static String get parentId {
+    final part = token!.split('.')[1];
+    final json = utf8.decode(base64Url.decode(base64Url.normalize(part)));
+    final p = jsonDecode(json) as Map<String, dynamic>;
+    return (p['id'] ?? p['sub']) as String;
+  }
+
+  static Future<void> logout() async {
+    token = null;
+    await Store.remove('token');
+  }
+
+  // ---- Account (P-02) ----
+
+  /// POST /auth/register, then POST /auth/login (register gives no token), then save the token.
+  static Future<void> register(String name, String email, String password) async {
+    await _call('POST', '/auth/register', {'name': name, 'email': email, 'password': password});
+    await login(email, password);
+  }
+
+  static Future<void> login(String email, String password) async {
+    final res = await _call('POST', '/auth/login', {'email': email, 'password': password});
+    token = res['data']['token'] as String;
+    await Store.set('token', token!);
+  }
+
+  // ---- Forgot password (P-03 → P-05) ----
+
+  /// POST /auth/forgot-password — always "sent", even for unknown emails.
+  static Future<void> forgotPassword(String email) => _call('POST', '/auth/forgot-password', {'email': email});
+
+  /// POST /auth/reset-check — the email link is still good → the account's email (else RESET_LINK_INVALID).
+  static Future<String> resetCheck(String token) async =>
+      (await _call('POST', '/auth/reset-check', {'token': token}))['data']['email'] as String;
+
+  /// POST /auth/reset-password → the account's email (for P-05s → P-01).
+  static Future<String> resetPassword(String token, String newPassword) async =>
+      (await _call('POST', '/auth/reset-password', {'token': token, 'newPassword': newPassword}))['data']['email']
+          as String;
+
+  /// POST /parents/{id}/pin/verify — C-20 Leave Child Mode.
+  static Future<void> verifyPin(String pin) => _call('POST', '/parents/$parentId/pin/verify', {'pin': pin});
+
+  static Future<Me> me() async =>
+      Me.fromJson((await _call('GET', '/parents/$parentId'))['data'] as Map<String, dynamic>);
+
+  /// PATCH /parents/{id} — phone, kidsCallMe, language (any of them)
+  static Future<Me> updateMe({String? phone, String? kidsCallMe, String? language}) async => Me.fromJson(
+    (await _call('PATCH', '/parents/$parentId', {
+          'phone': ?phone,
+          'kidsCallMe': ?kidsCallMe,
+          'language': ?language,
+        }))['data']
+        as Map<String, dynamic>,
+  );
+
+  // ---- Parent PIN (P-06c) ----
+
+  static Future<void> setPin(String pin) => _call('PATCH', '/parents/$parentId/pin', {'pin': pin});
+
+  // ---- Children (P-07, P-08, P-13) ----
+
+  static Future<List<Child>> children() async => [
+    for (final c in (await _call('GET', '/children'))['data'] as List) Child.fromJson(c as Map<String, dynamic>),
+  ];
+
+  static Future<Child> child(String id) async =>
+      Child.fromJson((await _call('GET', '/children/$id'))['data'] as Map<String, dynamic>);
+
+  static Future<Child> createChild(Map<String, dynamic> body) async =>
+      Child.fromJson((await _call('POST', '/children', body))['data'] as Map<String, dynamic>);
+
+  static Future<Child> updateChild(String id, Map<String, dynamic> body) async =>
+      Child.fromJson((await _call('PATCH', '/children/$id', body))['data'] as Map<String, dynamic>);
+
+  static Future<Rules> rules(String childId) async {
+    final d = (await _call('GET', '/children/$childId/rules'))['data'] as Map<String, dynamic>;
+    return Rules(d['schoolDayLimitMin'] as int, d['weekendLimitMin'] as int);
+  }
+
+  static Future<void> saveRules(String childId, int schoolDayMin, int weekendMin) =>
+      _call('PUT', '/children/$childId/rules', {'schoolDayLimitMin': schoolDayMin, 'weekendLimitMin': weekendMin});
+
+  // ---- Connect the child's phone (P-11) ----
+
+  static Future<PairingCode> newCode(String childId) async {
+    final d = (await _call('POST', '/children/$childId/pairing-code'))['data'] as Map<String, dynamic>;
+    return PairingCode(d['code'] as String, d['qr'] as String, DateTime.parse(d['expiresAt'] as String).toLocal());
+  }
+
+  static Future<List<Device>> devices(String childId) async => [
+    for (final d in (await _call('GET', '/children/$childId/devices'))['data'] as List)
+      Device.fromJson(d as Map<String, dynamic>),
+  ];
+
+  static final _client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+
+  // ---- Child phone (C-01): join the parent with the 6-digit code ----
+
+  /// POST /child/connect { code, model, androidVersion } → this phone is the child's now.
+  /// Then the lock module starts with the first policy (it asks GET /child/policy by itself from then on).
+  static Future<ChildLink> childConnect(String code) async {
+    final (model, androidVersion) = await PhoneInfo.get();
+    final d =
+        (await _call('POST', '/child/connect', {
+              'code': code,
+              'model': model,
+              'androidVersion': androidVersion,
+            }))['data']
+            as Map<String, dynamic>;
+    final link = ChildLink.fromServer(d);
+    await link.save();
+    await Guard.start(link.deviceToken, d['policy'] as Map<String, dynamic>?);
+    return link;
+  }
+
+  static Future<Map<String, dynamic>> _call(String method, String path, [Map<String, dynamic>? body]) async {
+    try {
+      final req = await _client.openUrl(method, Uri.parse('$apiUrl$path'));
+      if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.write(jsonEncode(body));
+      }
+      final res = await req.close().timeout(const Duration(seconds: 15));
+      final text = await res.transform(utf8.decoder).join();
+      final json = text.isEmpty ? <String, dynamic>{} : jsonDecode(text) as Map<String, dynamic>;
+      if (res.statusCode >= 200 && res.statusCode < 300) return json;
+      final err = json['error'] as Map<String, dynamic>?;
+      throw ApiError(
+        res.statusCode,
+        err?['code'] as String? ?? 'HTTP_${res.statusCode}',
+        err?['message'] as String? ?? json['message'] as String? ?? 'Something went wrong',
+        err?['details'] is Map<String, dynamic> ? err!['details'] as Map<String, dynamic> : const {},
+      );
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      throw ApiError(0, 'NETWORK', 'No connection');
+    }
+  }
+}
