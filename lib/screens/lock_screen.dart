@@ -84,75 +84,103 @@ class _LockScreenState extends State<LockScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 480),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+                    // Call and Emergency are always on screen at the bottom; everything above them
+                    // shrinks to fit a short screen (over other apps the window is shorter).
                     child: Column(
                       children: [
-                        const Spacer(),
-                        // the hero in a soft glow: sad when locked, smiling at bedtime
-                        PopIn(
-                          child: Bob(
-                            height: 8,
-                            child: Container(
-                              width: 210,
-                              height: 210,
-                              padding: const EdgeInsets.all(14),
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: RadialGradient(colors: [Color(0x55FFFFFF), Color(0x00FFFFFF)]),
-                              ),
-                              child: Image.asset(
-                                moodAsset(character, bedtime ? 'happy' : 'sad'),
-                                cacheWidth: 520,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) =>
-                                    Image.asset(moodAsset(character, ''), cacheWidth: 520, fit: BoxFit.contain),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SizedBox(
+                              width: math.min(MediaQuery.sizeOf(context).width - 48, 432),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // the hero in a soft glow: sad when locked, smiling at bedtime
+                                  PopIn(
+                                    child: Bob(
+                                      height: 8,
+                                      stopAfter: const Duration(seconds: 8),
+                                      child: Container(
+                                        width: 210,
+                                        height: 210,
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: const BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          gradient: RadialGradient(colors: [Color(0x55FFFFFF), Color(0x00FFFFFF)]),
+                                        ),
+                                        child: Image.asset(
+                                          moodAsset(character, bedtime ? 'happy' : 'sad'),
+                                          cacheWidth: 520,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, _, _) => Image.asset(
+                                            moodAsset(character, ''),
+                                            cacheWidth: 520,
+                                            fit: BoxFit.contain,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  PopIn(
+                                    delay: 120,
+                                    child: Text(
+                                      bedtime ? '🌙  $title' : title,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  PopIn(
+                                    delay: 200,
+                                    child: Text(
+                                      line,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Color(0xE6FFFFFF),
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  if (until != null && state != 'TIME_UP') ...[
+                                    const SizedBox(height: 10),
+                                    PopIn(
+                                      delay: 260,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0x26FFFFFF),
+                                          borderRadius: BorderRadius.circular(24),
+                                        ),
+                                        child: _Countdown(until, size: 52),
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 22),
+                                  PopIn(
+                                    delay: 340,
+                                    child: _Ideas(
+                                      bedtime
+                                          ? 'Sleep well${name.isEmpty ? '' : ', $name'}! 💤'
+                                          : 'Time for something fun offline!',
+                                      bedtime
+                                          ? const ['📖 A bedtime story', '🧸 Cuddle time', '💭 Sweet dreams']
+                                          : _ideas,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
                         const SizedBox(height: 14),
-                        PopIn(
-                          delay: 120,
-                          child: Text(
-                            bedtime ? '🌙  $title' : title,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        PopIn(
-                          delay: 200,
-                          child: Text(
-                            line,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 17, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        if (until != null && state != 'TIME_UP') ...[
-                          const SizedBox(height: 10),
-                          PopIn(
-                            delay: 260,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: const Color(0x26FFFFFF),
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                              child: _Countdown(until, size: 52),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 22),
-                        PopIn(
-                          delay: 340,
-                          child: _Ideas(
-                            bedtime
-                                ? 'Sleep well${name.isEmpty ? '' : ', $name'}! 💤'
-                                : 'Time for something fun offline!',
-                            bedtime ? const ['📖 A bedtime story', '🧸 Cuddle time', '💭 Sweet dreams'] : _ideas,
-                          ),
-                        ),
-                        const Spacer(flex: 2),
                         Row(
                           children: [
                             Expanded(

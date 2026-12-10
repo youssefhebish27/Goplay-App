@@ -15,6 +15,14 @@ class Guard {
     if (policy != null) await GoplayLock.savePolicy(jsonEncode(policy));
   }
 
+  /// Every app start on a child phone: give the lock module the server address found just now.
+  /// The laptop's address can change (another Wi-Fi, a hotspot); without this the phone keeps
+  /// asking the old address and the parent's locks never arrive.
+  static Future<void> refreshServer(String deviceToken) async {
+    if (apiUrl.isEmpty || apiUrl == 'test') return;
+    await GoplayLock.start(deviceToken: deviceToken, apiUrl: apiUrl);
+  }
+
   /// Reset (test): stop the guard and forget the session on this phone.
   static Future<void> stop() => GoplayLock.stop();
 

@@ -59,6 +59,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     await Api.logout(); // test build: the parent journey always starts from the beginning
     Setup.reset();
     final link = await ChildLink.load(); // this phone is a connected child phone
+    if (link != null) await Guard.refreshServer(link.deviceToken); // the laptop's address may have changed
     final reset = AppLink.resetToken(await AppLink.initial()); // opened from the reset email (P-04m)
     await _loadPictures(); // all decoded first, so the animation starts smooth
     await anim.forward();

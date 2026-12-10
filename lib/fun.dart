@@ -101,17 +101,39 @@ class _ConfettiPainter extends CustomPainter {
 class Bob extends StatefulWidget {
   final Widget child;
   final double height;
-  const Bob({super.key, required this.child, this.height = 8});
+
+  /// Stop floating after this long (the lock screen can stay up for hours: no endless 60 fps).
+  /// A tap on the child starts it again for the same time.
+  final Duration? stopAfter;
+  const Bob({super.key, required this.child, this.height = 8, this.stopAfter});
 
   @override
   State<Bob> createState() => _BobState();
 }
 
 class _BobState extends State<Bob> with SingleTickerProviderStateMixin {
-  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))..repeat(reverse: true);
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
+  Timer? rest;
+
+  @override
+  void initState() {
+    super.initState();
+    _go();
+  }
+
+  void _go() {
+    if (!c.isAnimating) c.repeat(reverse: true);
+    final d = widget.stopAfter;
+    if (d == null) return;
+    rest?.cancel();
+    rest = Timer(d, () {
+      if (mounted) c.animateTo(0, duration: const Duration(milliseconds: 600), curve: Curves.easeOut); // land softly
+    });
+  }
 
   @override
   void dispose() {
+    rest?.cancel();
     c.dispose();
     super.dispose();
   }
@@ -123,7 +145,9 @@ class _BobState extends State<Bob> with SingleTickerProviderStateMixin {
       animation: c,
       builder: (_, child) =>
           Transform.translate(offset: Offset(0, -widget.height * Curves.easeInOut.transform(c.value)), child: child),
-      child: RepaintBoundary(child: widget.child),
+      child: RepaintBoundary(
+        child: widget.stopAfter == null ? widget.child : GestureDetector(onTap: _go, child: widget.child),
+      ),
     ),
   );
 }
