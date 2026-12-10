@@ -4,13 +4,14 @@
 import { Router } from "express";
 import { auth, ownParent } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
-import { parentIdParamSchema, updateParentSchema, updatePinSchema, verifyPinSchema } from "./parents.schema.js";
+import { parentIdParamSchema, updateParentSchema, updatePinSchema, verifyPinSchema, changePasswordSchema } from "./parents.schema.js";
 import {
   getParentHandler,
   updateParentHandler,
   updatePinHandler,
   verifyPinHandler,
   deleteParentHandler,
+  changePasswordHandler,
 } from "./parents.controller.js";
 
 export const parentsRouter = Router();
@@ -127,3 +128,30 @@ parentsRouter.patch("/:id/pin", ...me, validate(updatePinSchema), updatePinHandl
  *       429: { description: "PIN_LOCKED - 3 wrong PINs, wait retryAfterSec (60) seconds" }
  */
 parentsRouter.post("/:id/pin/verify", ...me, validate(verifyPinSchema), verifyPinHandler);
+
+/**
+ * @swagger
+ * /api/v1/parents/{id}/password:
+ *   patch:
+ *     summary: Change the password
+ *     description: "The current password, then the new one. Every other phone is logged out (TOKEN_REVOKED); this phone gets a new token in the answer."
+ *     tags: [Parents]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, description: Your parent id, schema: { type: string } }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [currentPassword, newPassword]
+ *             properties:
+ *               currentPassword: { type: string }
+ *               newPassword: { type: string, example: "newPass123" }
+ *     responses:
+ *       200: { description: "{ data: { ok: true, token } }: keep the new token" }
+ *       400: { description: "VALIDATION_ERROR (weak, or the same as the old one)" }
+ *       403: { description: "WRONG_PASSWORD" }
+ *       409: { description: "NO_PASSWORD - a Google-only account" }
+ */
+parentsRouter.patch("/:id/password", ...me, validate(changePasswordSchema), changePasswordHandler);

@@ -31,6 +31,7 @@ const options = {
       { name: "Pairing", description: "Connect a child's phone with a 6-digit code or QR." },
       { name: "Devices", description: "The child's connected phone, seen by the parent." },
       { name: "Screen time", description: "Lock the child's phone now, unlock it, and see its state." },
+      { name: "Schedules", description: "Quiet times (Bedtime, School…): the phone is locked between start and end on the chosen days." },
       { name: "Child phone", description: "Called by the child's phone itself (device token, not the parent token)." },
       { name: "Categories", description: "The interests a child can pick (building, drawing…). Anyone can read them." },
       { name: "Rewards", description: "The parent's Reward Shop: what the child can buy with points." },

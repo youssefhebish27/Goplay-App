@@ -13,6 +13,7 @@ import { pairingRoutes } from "./modules/android-integration/pairing/pairing.rou
 import { devicesRoutes } from "./modules/android-integration/devices/devices.routes.js";
 import { screenTimeRoutes } from "./modules/android-integration/screen-time/screen-time.routes.js";
 import { rulesRoutes } from "./modules/android-integration/rules/rules.routes.js";
+import { schedulesRoutes } from "./modules/android-integration/schedules/schedules.routes.js";
 import { parentsRouter } from "./modules/parents/parents.routes.js";
 import { categoriesRouter } from "./modules/categories/categories.routes.js";
 import { rewardsRouter } from "./modules/rewards/rewards.routes.js";
@@ -31,7 +32,7 @@ app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/parents", parentsRouter);
 app.use("/api/v1/children", childrenRoutes);
-app.use("/api/v1", pairingRoutes, devicesRoutes, screenTimeRoutes, rulesRoutes); // children/:id/…, child/…, devices/:id
+app.use("/api/v1", pairingRoutes, devicesRoutes, screenTimeRoutes, rulesRoutes, schedulesRoutes); // children/:id/…, child/…, devices/:id
 app.use("/api/v1/categories", categoriesRouter);
 app.use("/api/v1/rewards", rewardsRouter);
 app.use("/api/v1/notifications", notificationsRouter);

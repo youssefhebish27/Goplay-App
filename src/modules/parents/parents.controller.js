@@ -21,3 +21,7 @@ export async function verifyPinHandler(req, res) {
 export async function deleteParentHandler(req, res) {
   res.json({ data: await parentsService.deleteParent(req.params.id) });
 }
+
+export async function changePasswordHandler(req, res) {
+  res.json({ data: await parentsService.changePassword(req.params.id, req.body) });
+}

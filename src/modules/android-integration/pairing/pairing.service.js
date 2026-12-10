@@ -2,6 +2,7 @@
 // the child phone sends it back (C-01) and gets its own device token.
 
 import { randomInt } from "node:crypto";
+import { notifyAboutChild } from "../../notifications/notify.js";
 import { prisma } from "../../../lib/prisma.js";
 import { AppError } from "../../../utils/AppError.js";
 import { signDeviceToken } from "../../../middleware/auth.js";
@@ -46,6 +47,7 @@ export const connect = async ({ code, model, androidVersion, fcmToken }) => {
   });
 
   await policyChanged(row.childId);
+  await notifyAboutChild(row.childId, "DEVICE_CONNECTED", { model });
   const [child, policy] = await Promise.all([
     prisma.child.findUnique({ where: { id: row.childId }, select: childFields }),
     buildPolicy(row.childId),

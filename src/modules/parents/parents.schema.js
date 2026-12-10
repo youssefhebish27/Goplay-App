@@ -44,3 +44,18 @@ export const verifyPinSchema = z.object({
   params: parentIdParams,
   body: z.object({ pin }),
 });
+
+// -> P-27 Change password: the current one, then a new strong one (same rules as sign up)
+export const changePasswordSchema = z.object({
+  params: parentIdParams,
+  body: z
+    .object({
+      currentPassword: z.string().min(1, "Type your current password"),
+      newPassword: z
+        .string()
+        .min(8, "Password must be at least 8 characters")
+        .max(72, "Password is too long")
+        .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Password must contain at least one letter and one number"),
+    })
+    .refine((b) => b.currentPassword !== b.newPassword, { message: "The new password is the same as the old one", path: ["newPassword"] }),
+});

@@ -21,3 +21,8 @@ export const protectionSchema = z.object({
     admin: z.boolean().optional(),
   }),
 });
+
+// -> The parent types the Parent PIN on the child's phone (before Reset, and later before leaving setup)
+export const childPinSchema = z.object({
+  body: z.object({ pin: z.string().regex(/^\d{4}$/, "The PIN is 4 digits") }),
+});

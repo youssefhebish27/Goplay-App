@@ -3,7 +3,7 @@
 import { Router } from "express";
 import { auth } from "../../../middleware/auth.js";
 import { validate } from "../../../middleware/validate.js";
-import { idSchema, protectionSchema, characterSchema } from "./devices.schema.js";
+import { idSchema, protectionSchema, characterSchema, childPinSchema } from "./devices.schema.js";
 import * as ctrl from "./devices.controller.js";
 
 export const devicesRoutes = Router();
@@ -99,3 +99,22 @@ devicesRoutes.post("/child/protection", auth("device"), validate(protectionSchem
  *       401: { description: "DEVICE_REVOKED - this phone was disconnected" }
  */
 devicesRoutes.put("/child/character", auth("device"), validate(characterSchema), ctrl.character);
+
+/**
+ * @swagger
+ * /api/v1/child/verify-pin:
+ *   post:
+ *     summary: Check the Parent PIN on the child's phone
+ *     description: "The parent types the Parent PIN on the child's phone (for example before resetting it). Same rules as the parent's own check: 5 wrong tries lock it for a while."
+ *     tags: [Child phone]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { type: object, required: [pin], properties: { pin: { type: string, example: "4826" } } }
+ *     responses:
+ *       200: { description: "The PIN is right" }
+ *       403: { description: "PIN_WRONG (with triesLeft) or PIN_LOCKED" }
+ */
+devicesRoutes.post("/child/verify-pin", auth("device"), validate(childPinSchema), ctrl.verifyPin);

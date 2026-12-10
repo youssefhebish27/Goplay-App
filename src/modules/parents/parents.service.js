@@ -6,6 +6,7 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
+import { signParentToken } from "../../middleware/auth.js";
 
 const safeParentSelect = {
   id: true,
@@ -66,7 +67,11 @@ const pinOf = async (id) => {
 export const getParentById = async (id) => view(await findParent(id));
 
 export const updateParent = async (id, data) => {
-  await findParent(id);
+  const me = await prisma.parent.findUnique({ where: { id }, select: { phone: true } });
+  if (!me) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
+  // -> The phone is set once (sign up / first setup) and then stays: it is the number the child calls
+  if (data.phone && me.phone && data.phone !== me.phone)
+    throw new AppError(409, "PHONE_LOCKED", "The phone number can't be changed");
   // -> One phone number = one account
   if (data.phone) {
     const other = await prisma.parent.findFirst({ where: { phone: data.phone, NOT: { id } }, select: { id: true } });
@@ -129,4 +134,20 @@ export const deleteParent = async (id) => {
   await findParent(id);
   await prisma.parent.delete({ where: { id } });
   return { deleted: true };
+};
+
+// -> P-27 Change password. The old tokens stop (TOKEN_REVOKED) on every phone, so this phone
+//    gets a fresh token back and stays logged in. A Google-only account has no password to change.
+export const changePassword = async (id, { currentPassword, newPassword }) => {
+  const p = await prisma.parent.findUnique({ where: { id }, select: { id: true, passwordHash: true } });
+  if (!p) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
+  if (!p.passwordHash) throw new AppError(409, "NO_PASSWORD", "This account logs in with Google. It has no password.");
+  if (!(await bcrypt.compare(currentPassword, p.passwordHash)))
+    throw new AppError(403, "WRONG_PASSWORD", "The current password is wrong");
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const [updated] = await prisma.$transaction([
+    prisma.parent.update({ where: { id }, data: { passwordHash }, select: { id: true, passwordHash: true } }),
+    prisma.refreshToken.deleteMany({ where: { parentId: id } }),
+  ]);
+  return { ok: true, token: signParentToken(updated) };
 };
