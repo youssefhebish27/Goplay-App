@@ -13,7 +13,10 @@ import '../setup.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../fun.dart';
 import 'add_child_screen.dart';
+import 'child_detail_screen.dart';
+import 'parent_tabs.dart';
 import 'child_mode_screens.dart';
 import 'connect_screen.dart';
 import 'start_screens.dart';
@@ -106,10 +109,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: tab == 0, // Back on Settings → the Home tab; on Home → leave the app
+    canPop: tab == 0, // Back on another tab → the Home tab; on Home → leave the app
     onPopInvokedWithResult: (didPop, _) => didPop ? null : setState(() => tab = 0),
     child: Scaffold(
-      body: SafeArea(child: PhoneWidth(child: tab == 0 ? _home() : _Settings(me))),
+      body: SafeArea(
+        child: PhoneWidth(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: KeyedSubtree(
+              key: ValueKey(tab),
+              child: switch (tab) {
+                0 => _home(),
+                1 => ReviewsTab(kids: [for (final k in kids ?? <_Kid>[]) k.child.name.split(' ').first]),
+                2 => const RewardsTab(),
+                _ => _Settings(me),
+              },
+            ),
+          ),
+        ),
+      ),
       floatingActionButton: tab == 0 && (kids?.isNotEmpty ?? false)
           ? FloatingActionButton(
               onPressed: _addChild,
@@ -124,13 +142,26 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedIndex: tab,
         backgroundColor: Colors.white,
         indicatorColor: const Color(0xFFE3F0FD),
-        height: 68,
-        onDestinationSelected: (i) => setState(() => tab = i),
+        height: 70,
+        onDestinationSelected: (i) {
+          HapticFeedback.selectionClick();
+          setState(() => tab = i);
+        },
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.home_outlined),
             selectedIcon: const Icon(Icons.home_rounded, color: blue),
             label: tr('Home', 'الرئيسية'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.fact_check_outlined),
+            selectedIcon: const Icon(Icons.fact_check_rounded, color: blue),
+            label: tr('Reviews', 'المراجعة'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.card_giftcard_outlined),
+            selectedIcon: const Icon(Icons.card_giftcard_rounded, color: blue),
+            label: tr('Rewards', 'المكافآت'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.settings_outlined),
@@ -201,8 +232,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 18),
           if (kids!.isEmpty) _NoChildren(onAdd: _addChild),
-          for (final k in kids!)
-            _ChildCard(k, callMe: me!.kidsCallMe ?? callNames.first, changed: () => _load(quiet: true)),
+          for (final (i, k) in kids!.indexed)
+            PopIn(
+              key: ValueKey(k.child.id),
+              delay: 70 * i,
+              child: _ChildCard(k, callMe: me!.kidsCallMe ?? callNames.first, changed: () => _load(quiet: true)),
+            ),
         ],
       ),
     );
@@ -232,93 +267,17 @@ class _ChildCardState extends State<_ChildCard> {
   Child get c => widget.kid.child;
   String get first => c.name.split(' ').first;
 
-  Future<void> _run(Future<void> Function() action, String done) async {
+  /// Lock now / Unlock / Add time (the sheets live in child_detail_screen.dart, shared with P-15).
+  Future<void> _do(Future<bool> Function() flow) async {
     setState(() => busy = true);
-    try {
-      await action();
-      HapticFeedback.lightImpact();
-      if (mounted) toast(context, done, above: 12);
-      widget.changed();
-    } on ApiError catch (e) {
-      if (mounted) toast(context, e.friendly, error: true, above: 12);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
+    if (await flow()) widget.changed();
+    if (mounted) setState(() => busy = false);
   }
 
-  Future<void> _lockNow() async {
-    final minutes = await _choose<int>(tr("Lock $first's phone", 'اقفل تليفون $first'), [
-      (tr('For 30 minutes', 'لمدة 30 دقيقة'), 30, '⏱️'),
-      (tr('For 1 hour', 'لمدة ساعة'), 60, '⏳'),
-      (tr('Until I unlock it', 'لحد ما أفتحه أنا'), -1, '🔒'),
-    ]);
-    if (minutes == null) return;
-    await _run(
-      () => Api.lock(c.id, minutes == -1 ? null : minutes),
-      tr("$first's phone is locked 🔒", 'تليفون $first اتقفل 🔒'),
-    );
-  }
-
-  Future<void> _addTime() async {
-    final minutes = await _choose<int>(tr('Add time for $first today', 'زوّد وقت لـ $first النهارده'), [
-      (tr('+15 minutes', '+15 دقيقة'), 15, '🌱'),
-      (tr('+30 minutes', '+30 دقيقة'), 30, '🌿'),
-      (tr('+1 hour', '+ساعة'), 60, '🌳'),
-    ]);
-    if (minutes == null) return;
-    await _run(
-      () => Api.addTime(c.id, minutes),
-      tr('$first got ${_hm(minutes)} more ✓', '$first خد ${_hm(minutes)} زيادة ✓'),
-    );
-  }
-
-  /// A small sheet with 3 choices.
-  Future<T?> _choose<T>(String title, List<(String, T, String)> options) => showModalBottomSheet<T>(
-    context: context,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 5,
-                decoration: BoxDecoration(color: line, borderRadius: BorderRadius.circular(3)),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
-            ),
-            const SizedBox(height: 12),
-            for (final (label, value, emoji) in options)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Material(
-                  color: const Color(0xFFF4F7FB),
-                  borderRadius: BorderRadius.circular(16),
-                  child: ListTile(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    leading: Text(emoji, style: const TextStyle(fontSize: 24)),
-                    title: Text(
-                      label,
-                      style: const TextStyle(fontWeight: FontWeight.w800, color: navy, fontSize: 16),
-                    ),
-                    onTap: () => Navigator.of(ctx).pop(value),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
+  void _open() =>
+      Navigator.of(context)
+          .push(fadeRoute<void>(ChildDetailScreen(c, callMe: widget.callMe)))
+          .then((_) => widget.changed());
 
   @override
   Widget build(BuildContext context) {
@@ -375,111 +334,110 @@ class _ChildCardState extends State<_ChildCard> {
       sub = t.delivered
           ? '$sub · ✓ ${tr("$first's phone got it", 'وصل لتليفون $first')}'
           : '$sub · ⏳ ${tr("sending to $first's phone…", 'بيتبعت لتليفون $first…')}';
-      button = (
-        tr('Unlock', 'افتح'),
-        () => _run(() => Api.unlock(c.id), tr("$first's phone is open", 'تليفون $first اتفتح')),
-        false,
-      );
+      button = (tr('Unlock', 'افتح'), () => _do(() => unlockFlow(context, c)), false);
     } else if (state == 'TIME_UP') {
       status = tr("🔒 Time's up", '🔒 الوقت خلص');
       statusColor = red;
-      button = (tr('+ Add time', '+ زوّد وقت'), _addTime, true);
+      button = (tr('+ Add time', '+ زوّد وقت'), () => _do(() => addTimeFlow(context, c)), true);
     } else if (state == 'SCHEDULE') {
       status = '🌙 ${t?.scheduleName ?? tr('Quiet time', 'وقت راحة')}';
       statusColor = purple;
-      button = (tr('Lock now', 'اقفل دلوقتي'), _lockNow, false);
+      button = (tr('Lock now', 'اقفل دلوقتي'), () => _do(() => lockFlow(context, c)), false);
     } else {
       status = tr('● Open · ${_hm(t?.leftMin ?? 0)} left', '● مفتوح · فاضل ${_hm(t?.leftMin ?? 0)}');
       statusColor = green;
-      button = (tr('🔒 Lock now', '🔒 اقفل دلوقتي'), _lockNow, false);
+      button = (tr('🔒 Lock now', '🔒 اقفل دلوقتي'), () => _do(() => lockFlow(context, c)), false);
     }
 
     final showUsage = t != null && !noPhone;
     final share = showUsage && t.allowedMin > 0 ? (t.usedMin / t.allowedMin).clamp(0.0, 1.0) : 0.0;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(26),
-        border: protectionOff ? Border.all(color: red.withValues(alpha: 0.35), width: 1.5) : null,
-        boxShadow: const [BoxShadow(color: Color(0x0F0B1B3F), blurRadius: 16, offset: Offset(0, 4))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              HeroAvatar(c.character, radius: 32),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // name and button on one line, the status under both (it gets the full width)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            c.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
+    return Pressable(
+      onTap: _open, // P-14 Child detail
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(26),
+          border: protectionOff ? Border.all(color: red.withValues(alpha: 0.35), width: 1.5) : null,
+          boxShadow: const [BoxShadow(color: Color(0x0F0B1B3F), blurRadius: 16, offset: Offset(0, 4))],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Hero(tag: 'hero-${c.id}', child: HeroAvatar(c.character, radius: 32)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // name and button on one line, the status under both (it gets the full width)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              c.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        _CardButton(button.$1, onTap: busy ? null : button.$2, filled: button.$3, busy: busy),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      status,
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: statusColor),
-                    ),
-                  ],
+                          const SizedBox(width: 8),
+                          _CardButton(button.$1, onTap: busy ? null : button.$2, filled: button.$3, busy: busy),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        status,
+                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: statusColor),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (showUsage) ...[
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: share,
+                  minHeight: 10,
+                  backgroundColor: const Color(0xFFE9EEF5),
+                  color: state == 'TIME_UP' ? red : blue,
                 ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                tr(
+                  '📱 ${_hm(t.usedMin)} of ${_hm(t.allowedMin)} today',
+                  '📱 ${_hm(t.usedMin)} من ${_hm(t.allowedMin)} النهارده',
+                ),
+                style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
+              ),
             ],
-          ),
-          if (showUsage) ...[
-            const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: share,
-                minHeight: 10,
-                backgroundColor: const Color(0xFFE9EEF5),
-                color: state == 'TIME_UP' ? red : blue,
+            if (sub != null) ...[
+              const SizedBox(height: 8),
+              Text(sub, style: const TextStyle(fontSize: 13.5, color: grey)),
+            ],
+            if (c.character == null) ...[
+              const SizedBox(height: 10),
+              Chip2(
+                tr('Waiting for $first to pick a hero', 'مستنيين $first يختار بطله'),
+                color: const Color(0xFF4A3A99),
+                background: const Color(0xFFF1ECFF),
+                small: true,
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              tr(
-                '📱 ${_hm(t.usedMin)} of ${_hm(t.allowedMin)} today',
-                '📱 ${_hm(t.usedMin)} من ${_hm(t.allowedMin)} النهارده',
-              ),
-              style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
-            ),
+            ],
+            if (d != null) ...[
+              const SizedBox(height: 6),
+              Text(d.details, style: const TextStyle(fontSize: 12, color: grey)),
+            ],
           ],
-          if (sub != null) ...[
-            const SizedBox(height: 8),
-            Text(sub, style: const TextStyle(fontSize: 13.5, color: grey)),
-          ],
-          if (c.character == null) ...[
-            const SizedBox(height: 10),
-            Chip2(
-              tr('Waiting for $first to pick a hero', 'مستنيين $first يختار بطله'),
-              color: const Color(0xFF4A3A99),
-              background: const Color(0xFFF1ECFF),
-              small: true,
-            ),
-          ],
-          if (d != null) ...[
-            const SizedBox(height: 6),
-            Text(d.details, style: const TextStyle(fontSize: 12, color: grey)),
-          ],
-        ],
+        ),
       ),
     );
   }

@@ -71,7 +71,7 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
 
   Future<void> _open([RewardItem? edit]) async {
     final result = await Navigator.of(context)
-        .push<_EditResult>(MaterialPageRoute(builder: (_) => RewardEditScreen(edit: edit)));
+        .push<RewardEditResult>(MaterialPageRoute(builder: (_) => RewardEditScreen(edit: edit)));
     if (result == null || !mounted) return;
     setState(() {
       if (result.deleted) {
@@ -252,10 +252,10 @@ class _RewardTile extends StatelessWidget {
   }
 }
 
-class _EditResult {
+class RewardEditResult {
   final RewardItem item;
   final bool deleted;
-  const _EditResult(this.item, {this.deleted = false});
+  const RewardEditResult(this.item, {this.deleted = false});
 }
 
 /// P-10 New reward (or Edit reward from the pencil) + P-10x errors on the same screen.
@@ -298,9 +298,9 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
         ..emoji = emoji
         ..name = n
         ..points = p;
-      Navigator.pop(context, _EditResult(e));
+      Navigator.pop(context, RewardEditResult(e));
     } else {
-      Navigator.pop(context, _EditResult(RewardItem(emoji, n, p, custom: true)));
+      Navigator.pop(context, RewardEditResult(RewardItem(emoji, n, p, custom: true)));
     }
   }
 
@@ -325,7 +325,7 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
         ],
       ),
     );
-    if (yes == true && mounted) Navigator.pop(context, _EditResult(widget.edit!, deleted: true));
+    if (yes == true && mounted) Navigator.pop(context, RewardEditResult(widget.edit!, deleted: true));
   }
 
   @override

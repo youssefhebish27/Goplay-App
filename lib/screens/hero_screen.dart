@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../fun.dart';
 import '../lang.dart';
 import '../setup.dart';
 import '../theme.dart';
@@ -52,7 +53,7 @@ class _HeroPickScreenState extends State<HeroPickScreen> {
       await widget.save(current);
       HapticFeedback.mediumImpact();
       setState(() => picked = true);
-      await Future<void>.delayed(const Duration(milliseconds: 1600));
+      await Future<void>.delayed(const Duration(milliseconds: 2300)); // time to enjoy the confetti
       if (mounted) goTo(context, widget.next(current));
     } on ApiError catch (e) {
       if (mounted) toast(context, e.friendly, error: true);
@@ -111,7 +112,13 @@ class _HeroPickScreenState extends State<HeroPickScreen> {
                 child: Opacity(opacity: 1 - d * 0.5, child: child),
               );
             },
-            child: GestureDetector(onTap: () => i == index ? null : _go(i), child: _HeroBubble(keys[i], size: 240)),
+            child: GestureDetector(
+              onTap: () => i == index ? null : _go(i),
+              // the hero in the middle floats gently, like he's waiting to be picked
+              child: i == index
+                  ? Bob(height: 10, child: _HeroBubble(keys[i], size: 240))
+                  : _HeroBubble(keys[i], size: 240),
+            ),
           ),
         ),
       ),
@@ -165,29 +172,59 @@ class _HeroPickScreenState extends State<HeroPickScreen> {
     ],
   );
 
-  Widget _celebrate() => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0.4, end: 1),
-          duration: const Duration(milliseconds: 700),
-          curve: Curves.elasticOut,
-          builder: (_, s, child) => Transform.scale(scale: s, child: child),
-          child: _HeroBubble(current, size: 260),
+  Widget _celebrate() => Stack(
+    children: [
+      Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.3, end: 1),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.elasticOut,
+              builder: (_, s, child) => Transform.scale(scale: s, child: child),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // a ring of light that grows and fades behind the hero
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 1200),
+                    curve: Curves.easeOut,
+                    builder: (_, v, _) => Container(
+                      width: 240 + 90 * v,
+                      height: 240 + 90 * v,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: hero.$3.withValues(alpha: 0.6 * (1 - v)), width: 10),
+                      ),
+                    ),
+                  ),
+                  Bob(height: 8, child: _HeroBubble(current, size: 260)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            PopIn(
+              delay: 250,
+              child: Text(
+                tr('Great choice! 🎉', 'اختيار جامد! 🎉'),
+                style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: navy),
+              ),
+            ),
+            const SizedBox(height: 6),
+            PopIn(
+              delay: 420,
+              child: Text(
+                tr('You and $heroName are a team now.', 'إنت و$heroName بقيتوا فريق.'),
+                style: const TextStyle(fontSize: 17, color: grey, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 22),
-        Text(
-          tr('Great choice! 🎉', 'اختيار جامد! 🎉'),
-          style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: navy),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          tr('You and $heroName are a team now.', 'إنت و$heroName بقيتوا فريق.'),
-          style: const TextStyle(fontSize: 17, color: grey, fontWeight: FontWeight.w600),
-        ),
-      ],
-    ),
+      ),
+      const Positioned.fill(child: Confetti()),
+    ],
   );
 }
 

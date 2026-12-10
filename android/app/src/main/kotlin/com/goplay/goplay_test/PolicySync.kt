@@ -2,8 +2,10 @@ package com.goplay.goplay_test
 
 import android.content.Context
 import android.util.Log
+import com.goplay.lock.CairoDay
 import com.goplay.lock.GuardService
 import com.goplay.lock.Prefs
+import com.goplay.lock.TrustedClock
 import com.goplay.lock.Wall
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -11,7 +13,8 @@ import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-// Copied from goplay-pairing-child (PolicySync.kt); only the package and the prefs file name changed.
+// Copied from goplay-pairing-child (PolicySync.kt): the package and the prefs file name changed, and it
+// now also sends the minutes used (POST /child/usage) about once a minute, for the parent's screen time.
 /**
  * The phone's link to the server: every few seconds GET /child/policy with the device token.
  * The lock module (goplay_lock) is used as it is: its saved session (token + apiUrl), its Prefs
@@ -24,6 +27,10 @@ object PolicySync {
     private const val TAG = "PolicySync"
     private val loop = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var started = false
+    private const val USAGE_EVERY = 12 // × 5 s = once a minute
+    private var ticks = 0
+    private var lastSent = ""  // "date:minutes" already sent, so nothing is sent twice
+    private var lastDate = ""  // after midnight, yesterday's final number is sent once more
 
     fun start(c: Context) {
         if (started) return
@@ -33,11 +40,38 @@ object PolicySync {
             1, EVERY_SEC, TimeUnit.SECONDS)
     }
 
+    /** POST /child/usage {date, usedMin}: the minutes the guard counted today (and yesterday's last number). */
+    private fun sendUsage(prefs: Prefs, api: String, token: String) {
+        val today = CairoDay.of(TrustedClock.now(prefs))
+        val days = if (lastDate.isNotEmpty() && lastDate != today) listOf(lastDate, today) else listOf(today)
+        lastDate = today
+        for (date in days) {
+            val min = (prefs.usedMs(date) / 60_000).toInt()
+            if ("$date:$min" == lastSent) continue
+            val conn = (URL("$api/child/usage").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Content-Type", "application/json")
+            }
+            try {
+                conn.outputStream.use { it.write(JSONObject().put("date", date).put("usedMin", min).toString().toByteArray()) }
+                if (conn.responseCode == 200) lastSent = "$date:$min"
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
     private fun syncOnce(ctx: Context) {
         val prefs = Prefs.get(ctx)
         if (!prefs.isActive()) return
         val token = prefs.token()?.takeIf { it.isNotEmpty() } ?: return
         val api = prefs.apiUrl()?.takeIf { it.isNotEmpty() } ?: return // test mode: no server
+
+        if (ticks++ % USAGE_EVERY == 0) runCatching { sendUsage(prefs, api, token) }.onFailure { Log.w(TAG, "usage: ${it.message}") }
 
         val conn = (URL("$api/child/policy").openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000

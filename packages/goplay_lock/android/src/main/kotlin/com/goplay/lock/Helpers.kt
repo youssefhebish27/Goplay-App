@@ -35,6 +35,12 @@ object LockStateHolder {
         "usedMin" to usedMin,
         "childName" to policy?.childName, "character" to policy?.character,
         "kidsCallMe" to policy?.kidsCallMe, "parentPhone" to policy?.parentPhone,
+        // for the child's Hub / My time (GoPlay Test): today's limit, with earned and bonus minutes
+        "limitMin" to policy?.todayLimitMin,
+        "allowedMin" to policy?.let { it.todayLimitMin + it.earnedMin + it.bonusMin },
+        "schedules" to policy?.schedules?.map {
+            mapOf("name" to it.name, "start" to it.start.toString(), "end" to it.end.toString(), "days" to it.days.toList())
+        },
     )
 }
 

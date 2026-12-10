@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'lang.dart';
+import 'fun.dart';
 import 'theme.dart';
 
 /// The blue bars + "Step 2 of 4" (first setup: child, screen time, rewards, connect).
@@ -297,7 +298,7 @@ class CloseAppOnBack extends StatelessWidget {
 
 /// Go to a screen and forget the ones before it.
 void goTo(BuildContext context, Widget screen) =>
-    Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => screen), (_) => false);
+    Navigator.of(context).pushAndRemoveUntil(fadeRoute<void>(screen), (_) => false);
 
 /// "—— OR ——" between the email button and Google.
 class OrLine extends StatelessWidget {
@@ -365,18 +366,7 @@ class HeroAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = character;
-    if (c == null) {
-      return Container(
-        width: radius * 2,
-        height: radius * 2,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(colors: [Color(0xFFE3F0FD), Color(0xFFF3E8FF)]),
-        ),
-        child: Text('❓', style: TextStyle(fontSize: radius * 0.9)),
-      );
-    }
+    if (c == null) return HeroShuffle(radius: radius); // "who will it be?" until the child picks
     return CircleAvatar(
       radius: radius,
       backgroundColor: const Color(0xFFEAF3FC),
@@ -385,7 +375,7 @@ class HeroAvatar extends StatelessWidget {
   }
 }
 
-/// The hero as a big picture (Child Mode, the child's phone), or the "?" bubble.
+/// The hero as a big picture (Child Mode, the child's phone), or the shuffling heroes before the pick.
 Widget heroPicture(String? character, double size) => character == null
     ? HeroAvatar(null, radius: size / 2)
     : Image.asset('assets/characters/$character.png', width: size, height: size, cacheWidth: (size * 3).round());

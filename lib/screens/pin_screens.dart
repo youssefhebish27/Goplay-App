@@ -136,8 +136,8 @@ class _CreatePinScreenState extends State<CreatePinScreen> {
           confirming
               ? tr('Type the same 4 digits again.', 'اكتب نفس الـ 4 أرقام تاني.')
               : tr(
-                  "It protects Child Mode and stops GoPlay being removed from your child's phone.",
-                  'بيحمي وضع الطفل، ويمنع مسح GoPlay من موبايل طفلك.',
+                  "4 digits only you know. You'll type it on your child's phone, so they can't remove GoPlay or leave Child Mode.",
+                  '4 أرقام إنت بس اللي تعرفهم. هتكتبهم على موبايل طفلك، عشان ميقدرش يمسح GoPlay أو يخرج من وضع الطفل.',
                 ),
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 14.5, color: grey, height: 1.35),
@@ -210,9 +210,9 @@ class PinReadyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final uses = [
-      tr('Stop GoPlay being removed', 'تمنع مسح GoPlay'),
-      tr("Change GoPlay's settings", 'تغيّر إعدادات GoPlay'),
-      tr('Leave Child Mode on your phone', 'تخرج من وضع الطفل على موبايلك'),
+      tr('Remove GoPlay from your child\'s phone', 'يمسح GoPlay من موبايل طفلك'),
+      tr("Change GoPlay's settings there", 'يغيّر إعدادات GoPlay هناك'),
+      tr('Leave Child Mode on your phone', 'يخرج من وضع الطفل على موبايلك'),
     ];
     return CloseAppOnBack(
       child: Scaffold(
@@ -231,7 +231,10 @@ class PinReadyScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    tr("Use it on your child's phone to:", 'هتستخدمه على موبايل طفلك عشان:'),
+                    tr(
+                      "It's yours, not your child's. GoPlay asks for it before anyone can:",
+                      'ده بتاعك إنت، مش بتاع طفلك. GoPlay بيطلبه قبل ما أي حد:',
+                    ),
                     style: const TextStyle(fontSize: 15, color: grey),
                   ),
                   const SizedBox(height: 18),

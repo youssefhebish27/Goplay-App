@@ -13,6 +13,7 @@ import '../setup.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'child_hub_screen.dart';
 import 'child_screens.dart';
 import 'login_screens.dart';
 import 'protect_screen.dart';

@@ -144,9 +144,16 @@ class ScreenTime {
   final DateTime? lockedUntil;
   final String? scheduleName;
   final bool delivered; // the child's phone already got the latest change
-  final int usedMin, allowedMin;
+  final int usedMin, allowedMin, limitMin, extraMin; // extra = earned + added by the parent
+  final int schoolDayLimitMin, weekendLimitMin;
+  final List<String> schedules; // names, e.g. Bedtime
   ScreenTime.fromJson(Map<String, dynamic> j)
     : lockState = j['lockState'] as String,
+      limitMin = (j['today'] as Map)['limitMin'] as int? ?? 0,
+      extraMin = ((j['today'] as Map)['earnedMin'] as int? ?? 0) + ((j['today'] as Map)['bonusMin'] as int? ?? 0),
+      schoolDayLimitMin = (j['rules'] as Map?)?['schoolDayLimitMin'] as int? ?? 180,
+      weekendLimitMin = (j['rules'] as Map?)?['weekendLimitMin'] as int? ?? 180,
+      schedules = [for (final x in (j['schedules'] as List? ?? const [])) (x as Map)['name'] as String],
       lockedUntil = j['lockedUntil'] == null ? null : DateTime.parse(j['lockedUntil'] as String).toLocal(),
       scheduleName = j['scheduleName'] as String?,
       delivered = j['delivered'] == true,
@@ -256,6 +263,12 @@ class Api {
       (c['key'] as String, c['emoji'] as String, c['nameEn'] as String, c['nameAr'] as String),
   ];
 
+  /// GET /rewards → (id, title, emoji, points), oldest first
+  static Future<List<(String, String, String, int)>> rewards() async => [
+    for (final r in (await _call('GET', '/rewards'))['data'] as List)
+      (r['id'] as String, r['title'] as String, r['emoji'] as String? ?? '🎁', r['points'] as int),
+  ];
+
   /// POST /rewards → the new reward's id
   static Future<String> createReward(String title, String emoji, int points) async =>
       (await _call('POST', '/rewards', {'title': title, 'emoji': emoji, 'points': points}))['data']['id'] as String;
@@ -266,6 +279,15 @@ class Api {
   static Future<void> deleteReward(String id) => _call('DELETE', '/rewards/$id');
 
   // ---- Home: screen time, lock, add time (P-13, P-16, P-16b) ----
+
+  /// GET /children/{id}/usage → the last 7 days (oldest first) and the average (P-15 chart)
+  static Future<(List<(DateTime, int)>, int)> usageWeek(String childId) async {
+    final d = (await _call('GET', '/children/$childId/usage'))['data'] as Map<String, dynamic>;
+    return (
+      [for (final x in d['days'] as List) (DateTime.parse(x['date'] as String), x['usedMin'] as int)],
+      d['avgMin'] as int,
+    );
+  }
 
   static Future<ScreenTime> screenTime(String childId) async =>
       ScreenTime.fromJson((await _call('GET', '/children/$childId/screen-time'))['data'] as Map<String, dynamic>);

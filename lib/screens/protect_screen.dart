@@ -9,6 +9,7 @@ import '../guard.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'child_hub_screen.dart';
 import 'child_screens.dart';
 
 // Copied from the child pairing module (goplay-pairing/lib/protect_screen.dart) and joined to this app.
@@ -467,74 +468,4 @@ class _HelpSheet extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// C-02s "You're all set, Ali!" — protection is on. Let's go → the child's screen (the Hub comes later).
-class AllSetScreen extends StatelessWidget {
-  final ChildLink link;
-  const AllSetScreen(this.link, {super.key});
-
-  String get _limit {
-    final h = link.todayLimitMin ~/ 60, m = link.todayLimitMin % 60;
-    return m == 0 ? '$h hour${h == 1 ? '' : 's'}' : (h == 0 ? '$m minutes' : '${h}h ${m}m');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget line(String emoji, String text) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        children: [
-          Text(emoji, style: const TextStyle(fontSize: 22)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: navy),
-            ),
-          ),
-        ],
-      ),
-    );
-    return PopScope(
-      canPop: false,
-      child: Scaffold(
-        body: SafeArea(
-          child: PhoneWidth(
-            child: FillScroll(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
-              child: Column(
-                children: [
-                  const Spacer(),
-                  heroPicture(link.character, 170),
-                  const SizedBox(height: 18),
-                  Text(
-                    "You're all set, ${link.childName}!",
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: navy),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text('Your phone is protected now.', style: TextStyle(fontSize: 16, color: grey)),
-                  const SizedBox(height: 22),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                    child: Column(
-                      children: [
-                        line('⏰', 'You get $_limit a day on school days'),
-                        line('📞', 'Calls always work, even when locked'),
-                      ],
-                    ),
-                  ),
-                  const Spacer(flex: 2),
-                  BigButton("Let's go! 🚀", onTap: () => goTo(context, ChildReadyScreen(link))),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
