@@ -9,9 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:goplay_test/api.dart';
 import 'package:goplay_test/screens/child_hub_screen.dart';
 import 'package:goplay_test/screens/child_mode_screens.dart';
+import 'package:goplay_test/screens/child_screens.dart';
 import 'package:goplay_test/screens/my_hero_screen.dart';
+import 'package:goplay_test/screens/protect_screen.dart';
 import 'package:goplay_test/screens/settings_screens.dart';
 import 'package:goplay_test/theme.dart';
+import 'package:goplay_test/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> _fonts() async {
@@ -40,7 +43,17 @@ void main() {
     'hasPin': true,
     'setup': {'step': 'DONE'},
   });
+  const link = ChildLink(
+    deviceToken: 't',
+    deviceId: 'd',
+    childName: 'Teto',
+    character: 'k4_girl_pink',
+    kidsCallMe: 'Dad',
+    todayLimitMin: 180,
+  );
   final screens = <String, Widget Function()>{
+    'child_hi': () => const ChildHiScreen(link),
+    'protect': () => const ProtectScreen(link),
     'childmode_home': () => const ChildReadyScreen.childMode(kid),
     'my_hero': () => MyHeroScreen(current: 'k1_boy_yellow', save: (_) async {}),
     'settings': () => Scaffold(
@@ -54,7 +67,18 @@ void main() {
     ),
   };
 
-  setUpAll(_fonts);
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final ch in ['goplay_test/device', 'goplay/lock']) {
+      // no phone in tests: the protect screen's calls get an empty answer
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        MethodChannel(ch),
+        (call) async => call.method == 'getStatus' || call.method == 'info' ? <String, dynamic>{} : null,
+      );
+    }
+    await _fonts();
+    await HeroFace.loadPoses();
+  });
 
   for (final sc in screens.entries) {
     for (final sz in sizes.entries) {

@@ -219,7 +219,15 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                     children: [
                       if (widget.pairing.character != null) ...[
-                        Center(child: HeroFace(widget.pairing.character!, size: 112, mood: 'protect')),
+                        Center(
+                          child: HeroFace(
+                            widget.pairing.character!,
+                            size: MediaQuery.sizeOf(context).height < 640
+                                ? 80
+                                : 112, // short screens keep room for the list
+                            mood: 'protect',
+                          ),
+                        ),
                         const SizedBox(height: 12),
                       ],
                       Container(
