@@ -228,7 +228,7 @@ class _HeroPickScreenState extends State<HeroPickScreen> {
   );
 }
 
-/// The hero on a soft glow in his colour.
+/// The hero's round portrait with a soft glow in its colour.
 class _HeroBubble extends StatelessWidget {
   final String character;
   final double size;
@@ -238,16 +238,7 @@ class _HeroBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = heroes[character]!.$3;
     return Center(
-      child: Container(
-        width: size,
-        height: size,
-        padding: EdgeInsets.all(size * 0.08),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color.withValues(alpha: 0.45), color.withValues(alpha: 0.08)]),
-        ),
-        child: Image.asset(characterAsset(character), cacheWidth: 600, fit: BoxFit.contain),
-      ),
+      child: HeroFace(character, size: size * 0.9, glow: color),
     );
   }
 }

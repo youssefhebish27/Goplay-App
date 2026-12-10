@@ -15,10 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../setup.dart';
 import '../theme.dart';
-
-/// "assets/characters/k4_girl_pink_talk.webp"
-String moodAsset(String? character, String mood) =>
-    'assets/characters/${character ?? 'k1_boy_yellow'}${mood.isEmpty ? '.png' : '_$mood.webp'}';
+import '../widgets.dart';
 
 class LockScreen extends StatefulWidget {
   /// Shown inside GoPlay (the child opened the app while locked). Same look.
@@ -31,16 +28,9 @@ class LockScreen extends StatefulWidget {
 /// Everything that changes between the three kinds of lock.
 class _Look {
   final bool night;
-  final String chip, title, line, mood;
+  final String chip, title, line;
   final List<String> ideas;
-  const _Look({
-    required this.night,
-    required this.chip,
-    required this.title,
-    required this.line,
-    required this.mood,
-    required this.ideas,
-  });
+  const _Look({required this.night, required this.chip, required this.title, required this.line, required this.ideas});
 }
 
 class _LockScreenState extends State<LockScreen> {
@@ -75,7 +65,6 @@ class _LockScreenState extends State<LockScreen> {
         chip: "⏳  Time's up",
         title: "That's all for today",
         line: 'Great job! Your phone rests until tomorrow.',
-        mood: 'talk',
         ideas: _day,
       ),
       'SCHEDULE' => _Look(
@@ -83,7 +72,6 @@ class _LockScreenState extends State<LockScreen> {
         chip: '🌙  ${s['name'] ?? 'Quiet time'}',
         title: name.isEmpty ? 'Sleep well!' : 'Sleep well, $name!',
         line: 'Your phone is resting too.',
-        mood: 'happy',
         ideas: const ['📖 A bedtime story', '🧸 Cuddle time', '🦷 Brush your teeth', '💭 Sweet dreams'],
       ),
       _ => _Look(
@@ -93,7 +81,6 @@ class _LockScreenState extends State<LockScreen> {
         line: until == null
             ? '$who paused your phone. It opens when $who says so.'
             : '$who paused your phone for a while.',
-        mood: 'talk',
         ideas: _day,
       ),
     };
@@ -265,7 +252,7 @@ class _Top extends StatelessWidget {
         ),
       ),
       SizedBox(height: 16 * k),
-      _HeroFrame(character: character, mood: look.mood, color: heroColor, size: heroSize, night: look.night),
+      _HeroFrame(character: character, color: heroColor, size: heroSize, night: look.night),
       SizedBox(height: 16 * k),
       Text(
         look.title,
@@ -282,20 +269,14 @@ class _Top extends StatelessWidget {
   );
 }
 
-/// The hero in a soft round frame: the picture's flat bottom edge disappears into the circle.
+/// The hero's round portrait.
 /// Breathes for a few seconds, then rests (the lock can stay up for hours); a tap wakes it up.
 class _HeroFrame extends StatefulWidget {
-  final String? character, mood;
+  final String? character;
   final Color color;
   final double size;
   final bool night;
-  const _HeroFrame({
-    required this.character,
-    required this.mood,
-    required this.color,
-    required this.size,
-    required this.night,
-  });
+  const _HeroFrame({required this.character, required this.color, required this.size, required this.night});
 
   @override
   State<_HeroFrame> createState() => _HeroFrameState();
@@ -329,67 +310,17 @@ class _HeroFrameState extends State<_HeroFrame> with SingleTickerProviderStateMi
   @override
   Widget build(BuildContext context) {
     final d = widget.size;
-    final picture = Image.asset(
-      moodAsset(widget.character, widget.mood ?? 'talk'),
-      width: d * 0.98,
-      fit: BoxFit.fitWidth,
-      alignment: Alignment.bottomCenter,
-      cacheWidth: (d * 2.4).round(),
-      errorBuilder: (_, _, _) => Image.asset(moodAsset(widget.character, ''), width: d, fit: BoxFit.cover),
-    );
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
         _wake();
       },
-      child: RepaintBoundary(
-        child: Container(
-          width: d,
-          height: d,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: widget.night ? const Color(0x1AFFFFFF) : Colors.white,
-            border: Border.all(
-              color: widget.night ? const Color(0x33FFFFFF) : widget.color.withValues(alpha: 0.55),
-              width: math.max(3, d * 0.025),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (widget.night ? Colors.black : widget.color).withValues(alpha: 0.18),
-                blurRadius: d * 0.18,
-                offset: Offset(0, d * 0.05),
-              ),
-            ],
-          ),
-          child: ClipOval(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        colors: [
-                          widget.color.withValues(alpha: widget.night ? 0.25 : 0.30),
-                          widget.color.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                // the picture sits on the bottom of the circle and gently rises and falls
-                AnimatedBuilder(
-                  animation: c,
-                  builder: (_, child) => Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: -d * 0.02 + d * 0.035 * Curves.easeInOut.transform(c.value),
-                    child: child!,
-                  ),
-                  child: RepaintBoundary(child: picture),
-                ),
-              ],
-            ),
-          ),
+      child: AnimatedBuilder(
+        animation: c,
+        builder: (_, child) =>
+            Transform.translate(offset: Offset(0, -d * 0.03 * Curves.easeInOut.transform(c.value)), child: child),
+        child: RepaintBoundary(
+          child: HeroFace(widget.character, size: d, glow: widget.night ? null : widget.color),
         ),
       ),
     );

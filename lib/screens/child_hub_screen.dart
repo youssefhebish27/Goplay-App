@@ -619,7 +619,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
                 children: [
                   Expanded(
                     child: _Tile(
-                      '💌',
+                      'assets/icons/ic_message.png',
                       'Messages',
                       'From $who · Soon',
                       onTap: () => toast(context, 'Messages from $who are coming soon!', info: true, above: 12),
@@ -840,7 +840,10 @@ class _Tile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(emoji, style: const TextStyle(fontSize: 32)),
+          // an emoji, or one of our pictures (assets/icons/…)
+          emoji.startsWith('assets/')
+              ? Image.asset(emoji, width: 40, height: 40, cacheWidth: 120)
+              : Text(emoji, style: const TextStyle(fontSize: 32)),
           const SizedBox(height: 10),
           Text(
             title,

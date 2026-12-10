@@ -226,21 +226,15 @@ class _HeroShuffleState extends State<HeroShuffle> {
 
   @override
   Widget build(BuildContext context) {
-    final r = widget.radius, key = keys[i], color = heroes[key]!.$3;
+    final r = widget.radius, key = keys[i];
     return SizedBox(
       width: r * 2,
       height: r * 2,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 500),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(colors: [color.withValues(alpha: 0.35), color.withValues(alpha: 0.10)]),
-            ),
-          ),
-          ClipOval(
+          // the clean round portraits take turns (each has its own ring and colour)
+          SizedBox.expand(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 450),
               transitionBuilder: (child, a) => FadeTransition(

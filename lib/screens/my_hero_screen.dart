@@ -1,5 +1,5 @@
 // C-08 My hero (the child's own settings, from the hub): the child changes their hero any time.
-// A big round hero on top (tap it: happy ↔ surprised), a short line about the hero, then the 6 heroes
+// A big round hero on top (tap it: it jumps), a short line about the hero, then the 6 heroes
 // as round cards. "Hero voice" is coming soon. Works on the child's phone and in Child Mode
 // ([save] says where the pick goes). Phones: one column. Tablets and landscape: hero left, grid right.
 import 'dart:math' as math;
@@ -35,7 +35,8 @@ class MyHeroScreen extends StatefulWidget {
 
 class _MyHeroScreenState extends State<MyHeroScreen> {
   late String pick = widget.current ?? characters.first;
-  bool surprised = false, busy = false, saved = false;
+  bool busy = false, saved = false;
+  int hops = 0; // each tap: a little jump
 
   (String, String, Color) get hero => heroes[pick]!;
   String get name => Lang.ar ? hero.$2 : hero.$1;
@@ -64,39 +65,65 @@ class _MyHeroScreenState extends State<MyHeroScreen> {
     HapticFeedback.selectionClick();
     setState(() {
       pick = k;
-      surprised = false;
+      hops++;
     });
   }
 
-  Widget _bigHero(double size) => GestureDetector(
-    onTap: () {
-      HapticFeedback.selectionClick();
-      setState(() => surprised = !surprised);
-    },
-    child: SizedBox(
-      width: size + 24,
-      height: size + 24,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
-            transitionBuilder: (c, a) => FadeTransition(
-              opacity: a,
-              child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(a), child: c),
+  double? warmed;
+
+  /// Get all six big pictures ready once, so switching heroes never waits for a picture.
+  void _warm(double size) {
+    if (warmed == size) return;
+    warmed = size;
+    final w = (size * 2.5).round().clamp(64, 480);
+    for (final k in characters) {
+      precacheImage(ResizeImage(AssetImage('assets/characters/$k.png'), width: w), context);
+    }
+  }
+
+  Widget _bigHero(double size) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _warm(size) : null);
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => hops++);
+      },
+      child: SizedBox(
+        width: size + 24,
+        height: size + 24,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              transitionBuilder: (c, a) => FadeTransition(
+                opacity: a,
+                child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(a), child: c),
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(pick),
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(hops),
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 650),
+                  builder: (_, v, child) {
+                    final up = math.sin(v * math.pi) * size * 0.10; // up and down
+                    final tilt = math.sin(v * math.pi * 3) * 0.06 * (1 - v); // a little wiggle
+                    return Transform.translate(
+                      offset: Offset(0, -up),
+                      child: Transform.rotate(angle: tilt, child: child),
+                    );
+                  },
+                  child: HeroFace(pick, size: size, glow: hero.$3),
+                ),
+              ),
             ),
-            child: Bob(
-              key: ValueKey('$pick$surprised'),
-              height: 6,
-              stopAfter: const Duration(seconds: 6),
-              child: HeroFace(pick, mood: surprised ? 'surprised' : 'happy', size: size),
-            ),
-          ),
-          if (saved) const Positioned.fill(child: IgnorePointer(child: Confetti())),
-        ],
+            if (saved) const Positioned.fill(child: IgnorePointer(child: Confetti())),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _title() => Column(
     children: [
@@ -149,7 +176,7 @@ class _MyHeroScreenState extends State<MyHeroScreen> {
                   ),
                   child: Column(
                     children: [
-                      HeroFace(k, mood: 'happy', size: math.min(cell - 24, 96)),
+                      HeroFace(k, size: math.min(cell - 24, 96)),
                       const SizedBox(height: 6),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
