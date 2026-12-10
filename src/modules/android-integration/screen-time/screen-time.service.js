@@ -30,6 +30,7 @@ export const buildPolicy = async (childId) => {
     timezone: TIMEZONE,
     date: today,
     todayLimitMin: isWeekend() ? rule.weekendLimitMin : rule.schoolDayLimitMin,
+    limits: { schoolDayMin: rule.schoolDayLimitMin, weekendMin: rule.weekendLimitMin }, // C-02s / C-07 text
     missionsEarnTime: rule.missionsEarnTime,
     unlockMinutes: rule.unlockMinutes,
     maxEarnedPerDayMin: rule.maxEarnedPerDayMin,
@@ -128,6 +129,33 @@ export const screenTime = async (parentId, childId) => {
       ? { ok: device.protectionOk, missing: device.missingPermissions, since: device.protectionOffSince }
       : null,
   };
+};
+
+// -> POST /child/usage: the phone counts the minutes; the server keeps the biggest number it was told
+// for that day (a late or repeated report never lowers it). Only today and yesterday are taken.
+export const saveUsage = async (device, date, usedMin) => {
+  const today = cairoDate();
+  const yesterday = cairoDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  if (date !== today && date !== yesterday) throw new AppError(400, "BAD_DATE", "Only today or yesterday");
+  const key = { childId_date: { childId: device.childId, date: new Date(date) } };
+  const old = await prisma.usageDay.findUnique({ where: key });
+  if (!old) await prisma.usageDay.create({ data: { childId: device.childId, date: new Date(date), usedMin } });
+  else if (usedMin > old.usedMin) await prisma.usageDay.update({ where: key, data: { usedMin } });
+  await prisma.childDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
+  return { date, usedMin: Math.max(usedMin, old?.usedMin ?? 0) };
+};
+
+// -> GET /children/:id/usage: the last 7 Cairo days, oldest first, 0 for days with no report (P-15 chart)
+export const usageWeek = async (parentId, childId) => {
+  await getOwnChild(parentId, childId);
+  const days = [...Array(7)].map((_, i) => cairoDate(new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000)));
+  const rows = await prisma.usageDay.findMany({
+    where: { childId, date: { gte: new Date(days[0]), lte: new Date(days[6]) } },
+  });
+  const byDay = Object.fromEntries(rows.map((r) => [r.date.toISOString().slice(0, 10), r.usedMin]));
+  const list = days.map((date) => ({ date, usedMin: byDay[date] ?? 0 }));
+  const avgMin = Math.round(list.reduce((s, d) => s + d.usedMin, 0) / list.length);
+  return { days: list, avgMin };
 };
 
 // -> GET /child/policy: the phone's sync. It is also the heartbeat and the "got it" ack.

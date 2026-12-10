@@ -3,7 +3,7 @@
 import { Router } from "express";
 import { auth } from "../../../middleware/auth.js";
 import { validate } from "../../../middleware/validate.js";
-import { lockSchema, childIdSchema, bonusSchema } from "./screen-time.schema.js";
+import { lockSchema, childIdSchema, bonusSchema, usageSchema } from "./screen-time.schema.js";
 import * as ctrl from "./screen-time.controller.js";
 
 export const screenTimeRoutes = Router();
@@ -105,3 +105,41 @@ screenTimeRoutes.get("/child/policy", auth("device"), ctrl.policy);
  *       404: { description: "CHILD_NOT_FOUND" }
  */
 screenTimeRoutes.post("/children/:id/bonus", auth("parent"), validate(bonusSchema), ctrl.addTime);
+
+/**
+ * @swagger
+ * /api/v1/child/usage:
+ *   post:
+ *     summary: The phone sends its minutes used
+ *     description: "The child's phone counts the minutes the screen was in use and sends them about once a minute. The server keeps the biggest number for that day, so a late report never lowers it. Only today and yesterday (Cairo) are taken."
+ *     tags: [Child phone]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [date, usedMin]
+ *             properties:
+ *               date: { type: string, example: "2026-12-10" }
+ *               usedMin: { type: integer, example: 75 }
+ *     responses:
+ *       200: { description: "Saved. Answers with the day and its minutes." }
+ *       400: { description: "BAD_DATE or VALIDATION_ERROR" }
+ */
+screenTimeRoutes.post("/child/usage", auth("device"), validate(usageSchema), ctrl.usage);
+
+/**
+ * @swagger
+ * /api/v1/children/{id}/usage:
+ *   get:
+ *     summary: Screen time for the last 7 days
+ *     description: "Minutes used on each of the last 7 days (oldest first) and the average, for the chart on the screen-time page."
+ *     tags: [Screen time]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
+ *     responses:
+ *       200: { description: "{ days: [{ date, usedMin }], avgMin }" }
+ */
+screenTimeRoutes.get("/children/:id/usage", auth("parent"), validate(childIdSchema), ctrl.usageWeek);

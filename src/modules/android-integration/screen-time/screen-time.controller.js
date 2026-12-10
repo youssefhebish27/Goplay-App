@@ -19,6 +19,14 @@ export const screenTime = async (req, res) => {
   res.json({ data: await service.screenTime(req.user.sub, req.params.id) });
 };
 
+export const usage = async (req, res) => {
+  res.json({ data: await service.saveUsage(req.device, req.body.date, req.body.usedMin) });
+};
+
+export const usageWeek = async (req, res) => {
+  res.json({ data: await service.usageWeek(req.user.sub, req.params.id) });
+};
+
 export const policy = async (req, res) => {
   res.json({ data: await service.policyForDevice(req.device) });
 };
