@@ -240,7 +240,9 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     sub = GoplayLock.events().listen((m) {
       if (m['type'] == 'state' && mounted) setState(() => s = {...s, ...Map<String, dynamic>.from(m)});
     });
-    again = Timer.periodic(const Duration(seconds: 20), (_) => _read());
+    again = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _read(); // not in the background
+    });
     WidgetsBinding.instance.addObserver(this);
   }
 

@@ -209,7 +209,10 @@ class _IdeasState extends State<_Ideas> {
   @override
   void initState() {
     super.initState();
-    t = Timer.periodic(const Duration(seconds: 6), (_) => mounted ? setState(() => start += 3) : null);
+    t = Timer.periodic(const Duration(seconds: 6), (_) {
+      // only while the lock screen is on screen
+      if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) setState(() => start += 3);
+    });
   }
 
   @override

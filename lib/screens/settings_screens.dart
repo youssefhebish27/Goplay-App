@@ -795,7 +795,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       final l = await Api.notifications();
       if (!mounted) return;
       setState(() => list = l);
-      for (final n in l.where((n) => !n.read)) {
+      for (final n in l.where((n) => !n.read).take(30)) {
         unawaited(Api.markRead(n.id).catchError((_) {}));
       }
     } on ApiError catch (e) {

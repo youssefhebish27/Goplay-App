@@ -117,11 +117,14 @@ class _BobState extends State<Bob> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: c,
-    builder: (_, child) =>
-        Transform.translate(offset: Offset(0, -widget.height * Curves.easeInOut.transform(c.value)), child: child),
-    child: widget.child,
+  // Own layers: the picture is drawn once and only moved; the screen behind it never redraws.
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: AnimatedBuilder(
+      animation: c,
+      builder: (_, child) =>
+          Transform.translate(offset: Offset(0, -widget.height * Curves.easeInOut.transform(c.value)), child: child),
+      child: RepaintBoundary(child: widget.child),
+    ),
   );
 }
 
