@@ -19,6 +19,7 @@ import 'api.dart';
 import 'server.dart';
 import 'store.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Lets an app link (the reset email button) open a screen while the app is already open.
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -26,6 +27,7 @@ final navigatorKey = GlobalKey<NavigatorState>();
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   FullScreen.start();
+  HeroFace.loadPoses();
   Server.load = () => Store.get('server');
   Server.save = (u) => Store.set('server', u);
   // The reset email button while GoPlay is open → P-05 Create a new password
@@ -66,9 +68,11 @@ void main() {
 
 /// The lock screen the lock module draws over every app on the child's phone (its second Flutter engine starts here).
 @pragma('vm:entry-point')
-void lockMain() => runApp(
-  MaterialApp(title: 'GoPlay Test', debugShowCheckedModeBanner: false, theme: theme, home: const LockScreen()),
-);
+void lockMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  HeroFace.loadPoses();
+  runApp(MaterialApp(title: 'GoPlay Test', debugShowCheckedModeBanner: false, theme: theme, home: const LockScreen()));
+}
 
 /// Full screen: no status bar (time, Wi-Fi, battery) over the app. Android shows the bars again when the
 /// keyboard opens or after a swipe from the edge, so they are hidden again a moment later.

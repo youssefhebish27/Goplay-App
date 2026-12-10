@@ -59,6 +59,7 @@ flutter:
   assets:
     - assets/
     - assets/characters/
+    - assets/characters/poses/
     - assets/icons/
     - assets/splash/
   fonts:

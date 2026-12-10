@@ -391,10 +391,27 @@ class HeroFace extends StatelessWidget {
   final String? mood;
   const HeroFace(this.character, {super.key, required this.size, this.glow, this.mood});
 
+  /// The pose pictures that are in the app (`assets/characters/poses/HERO_POSE.png`), read once at start.
+  static Set<String> poses = {};
+  static Future<void> loadPoses() async {
+    try {
+      final all = (await AssetManifest.loadFromAssetBundle(rootBundle)).listAssets();
+      poses = {
+        for (final a in all)
+          if (a.startsWith('assets/characters/poses/') && a.endsWith('.png')) a,
+      };
+    } catch (_) {
+      // no manifest (tests): portraits only
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final face = _face(context);
     final m = mood;
+    final pose = 'assets/characters/poses/${character}_$m.png';
+    // a real picture of the hero in this pose (sleeping, drawing…) wins over the badge
+    if (m != null && character != null && poses.contains(pose)) return _picture(context, pose);
+    final face = _face(context);
     if (m == null || character == null) return face;
     final badge = size * 0.30;
     return SizedBox(
@@ -432,9 +449,13 @@ class HeroFace extends StatelessWidget {
   Widget _face(BuildContext context) {
     final c = character;
     if (c == null) return HeroShuffle(radius: size / 2);
+    return _picture(context, 'assets/characters/$c.png');
+  }
+
+  Widget _picture(BuildContext context, String asset) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     Widget picture = Image.asset(
-      'assets/characters/$c.png',
+      asset,
       width: size,
       height: size,
       fit: BoxFit.contain,
