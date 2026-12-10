@@ -115,15 +115,19 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     }
   }
 
-  ChildModeKid get _kid =>
-      ChildModeKid(name: name, character: widget.child.character, callMe: Setup.draft.kidsCallMe ?? callNames.first);
+  ChildModeKid get _kid => ChildModeKid(
+    childId: widget.child.id,
+    name: name,
+    character: widget.child.character,
+    callMe: Setup.draft.kidsCallMe ?? callNames.first,
+  );
 
   /// P-12 Start Child Mode → C-04c. Setup is finished; leaving Child Mode needs the Parent PIN (C-20).
   Future<void> _startChildMode() async {
     tick?.cancel();
     poll?.cancel();
     await ChildModeStore.start(widget.child.id);
-    if (mounted) goTo(context, ChildModeHubScreen(_kid));
+    if (mounted) goTo(context, childModeStart(_kid));
   }
 
   void _help() => showModalBottomSheet<void>(

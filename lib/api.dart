@@ -37,7 +37,8 @@ class ApiError implements Exception {
 
 /// What the child phone learns after connecting (C-01s "Hi Ali!"). Saved on the phone while it is connected.
 class ChildLink {
-  final String deviceToken, deviceId, childName, character, kidsCallMe;
+  final String deviceToken, deviceId, childName, kidsCallMe;
+  final String? character; // null until the child picks his hero
   final int todayLimitMin;
   const ChildLink({
     required this.deviceToken,
@@ -57,7 +58,7 @@ class ChildLink {
       deviceToken: d['deviceToken'] as String,
       deviceId: d['deviceId'] as String,
       childName: child['name'] as String,
-      character: child['character'] as String? ?? 'k1_boy_yellow',
+      character: child['character'] as String?,
       kidsCallMe: parent?['kidsCallMe'] as String? ?? 'Mum',
       todayLimitMin: policy?['todayLimitMin'] as int? ?? 180,
     );
@@ -76,7 +77,7 @@ class ChildLink {
     deviceToken: j['deviceToken'] as String,
     deviceId: j['deviceId'] as String,
     childName: j['childName'] as String,
-    character: j['character'] as String,
+    character: j['character'] as String?,
     kidsCallMe: j['kidsCallMe'] as String,
     todayLimitMin: j['todayLimitMin'] as int? ?? 180,
   );
@@ -93,6 +94,15 @@ class ChildLink {
   }
 
   Future<void> save() => Store.set('pairing', jsonEncode(toJson()));
+
+  ChildLink withCharacter(String c) => ChildLink(
+    deviceToken: deviceToken,
+    deviceId: deviceId,
+    childName: childName,
+    character: c,
+    kidsCallMe: kidsCallMe,
+    todayLimitMin: todayLimitMin,
+  );
   static Future<void> clear() => Store.remove('pairing');
 }
 
@@ -115,16 +125,35 @@ class Me {
 }
 
 class Child {
-  final String id, name, ageGroup, character;
+  final String id, name, ageGroup;
+  final String? character; // null until the child picks his hero
   final List<String> interests;
   Child(this.id, this.name, this.ageGroup, this.character, this.interests);
   factory Child.fromJson(Map<String, dynamic> j) => Child(
     j['id'] as String,
     j['name'] as String,
     j['ageGroup'] as String,
-    j['character'] as String? ?? 'k1_boy_yellow',
+    j['character'] as String?,
     [for (final i in (j['interests'] as List? ?? [])) i as String],
   );
+}
+
+/// GET /children/:id/screen-time — what Home shows on each child's card.
+class ScreenTime {
+  final String lockState; // OPEN | TIME_UP | SCHEDULE | MANUAL | NO_PHONE
+  final DateTime? lockedUntil;
+  final String? scheduleName;
+  final bool delivered; // the child's phone already got the latest change
+  final int usedMin, allowedMin;
+  ScreenTime.fromJson(Map<String, dynamic> j)
+    : lockState = j['lockState'] as String,
+      lockedUntil = j['lockedUntil'] == null ? null : DateTime.parse(j['lockedUntil'] as String).toLocal(),
+      scheduleName = j['scheduleName'] as String?,
+      delivered = j['delivered'] == true,
+      usedMin = (j['today'] as Map)['usedMin'] as int,
+      allowedMin = (j['today'] as Map)['allowedMin'] as int;
+
+  int get leftMin => (allowedMin - usedMin).clamp(0, allowedMin);
 }
 
 class Device {
@@ -219,6 +248,39 @@ class Api {
 
   static Future<void> setPin(String pin) => _call('PATCH', '/parents/$parentId/pin', {'pin': pin});
 
+  // ---- Interests and rewards (P-07, P-09) ----
+
+  /// GET /categories → (key, emoji, English, Arabic)
+  static Future<List<(String, String, String, String)>> categories() async => [
+    for (final c in (await _call('GET', '/categories'))['data'] as List)
+      (c['key'] as String, c['emoji'] as String, c['nameEn'] as String, c['nameAr'] as String),
+  ];
+
+  /// POST /rewards → the new reward's id
+  static Future<String> createReward(String title, String emoji, int points) async =>
+      (await _call('POST', '/rewards', {'title': title, 'emoji': emoji, 'points': points}))['data']['id'] as String;
+
+  static Future<void> updateReward(String id, String title, String emoji, int points) =>
+      _call('PATCH', '/rewards/$id', {'title': title, 'emoji': emoji, 'points': points});
+
+  static Future<void> deleteReward(String id) => _call('DELETE', '/rewards/$id');
+
+  // ---- Home: screen time, lock, add time (P-13, P-16, P-16b) ----
+
+  static Future<ScreenTime> screenTime(String childId) async =>
+      ScreenTime.fromJson((await _call('GET', '/children/$childId/screen-time'))['data'] as Map<String, dynamic>);
+
+  /// minutes: 30, 60 or null = until the parent unlocks
+  static Future<void> lock(String childId, int? minutes) =>
+      _call('POST', '/children/$childId/lock', {'minutes': minutes});
+
+  static Future<void> unlock(String childId) => _call('DELETE', '/children/$childId/lock');
+
+  /// 15, 30 or 60 more minutes for today
+  static Future<ScreenTime> addTime(String childId, int minutes) async => ScreenTime.fromJson(
+    (await _call('POST', '/children/$childId/bonus', {'minutes': minutes}))['data'] as Map<String, dynamic>,
+  );
+
   // ---- Children (P-07, P-08, P-13) ----
 
   static Future<List<Child>> children() async => [
@@ -258,6 +320,10 @@ class Api {
 
   // ---- Child phone (C-01): join the parent with the 6-digit code ----
 
+  /// PUT /child/character — the child picks his hero on his own phone (device token).
+  static Future<void> childPickHero(String deviceToken, String character) =>
+      _call('PUT', '/child/character', {'character': character}, deviceToken);
+
   /// POST /child/connect { code, model, androidVersion } → this phone is the child's now.
   /// Then the lock module starts with the first policy (it asks GET /child/policy by itself from then on).
   static Future<ChildLink> childConnect(String code) async {
@@ -275,10 +341,16 @@ class Api {
     return link;
   }
 
-  static Future<Map<String, dynamic>> _call(String method, String path, [Map<String, dynamic>? body]) async {
+  static Future<Map<String, dynamic>> _call(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+    String? bearer,
+  ]) async {
     try {
       final req = await _client.openUrl(method, Uri.parse('$apiUrl$path'));
-      if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      final auth = bearer ?? token; // the child phone sends its device token instead
+      if (auth != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $auth');
       if (body != null) {
         req.headers.contentType = ContentType.json;
         req.write(jsonEncode(body));

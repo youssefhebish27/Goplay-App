@@ -31,6 +31,21 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final password = TextEditingController();
   final confirm = TextEditingController();
   bool agreed = false, hide1 = true, hide2 = true, busy = false;
+
+  // -> One key per field, so a failed submit can scroll to the first error (it may be off screen)
+  final _keys = {
+    for (final k in ['name', 'email', 'phone', 'password', 'confirm', 'terms']) k: GlobalKey(),
+  };
+
+  void _showFirstError() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    for (final k in _keys.keys) {
+      final ctx = _keys[k]!.currentContext;
+      if (errors[k] != null && ctx != null) {
+        Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 300), alignment: 0.15);
+        return;
+      }
+    }
+  });
   Map<String, String> errors = {};
   String? banner;
 
@@ -60,7 +75,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       e['phone'] = tr('Use an Egyptian mobile like 01012345678', 'اكتب رقم موبايل مصري زي 01012345678');
     }
     final p = password.text;
-    if (p.length < 8 || !_letterRx.hasMatch(p) || !_digitRx.hasMatch(p)) {
+    if (p.length < 8 || p.length > 72 || !_letterRx.hasMatch(p) || !_digitRx.hasMatch(p)) {
       e['password'] = tr('Use 8+ characters with a letter and a number', 'استخدم 8 حروف أو أكتر فيها حرف ورقم');
     }
     if (confirm.text != p) e['confirm'] = tr("Passwords don't match", 'كلمتين السر مش زي بعض');
@@ -74,6 +89,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       errors = _check();
       banner = null;
     });
+    if (errors.isNotEmpty) _showFirstError();
     if (errors.isNotEmpty || busy) return;
     setState(() => busy = true);
     final mail = email.text.trim().toLowerCase();
@@ -162,58 +178,77 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                         ),
                         const SizedBox(height: 14),
                       ],
-                      Field(
-                        tr('Your name', 'اسمك'),
-                        name,
-                        hint: 'Youssef Hebish',
-                        error: errors['name'],
-                        onChanged: (_) => _clear('name'),
+                      KeyedSubtree(
+                        key: _keys['name'],
+                        child: Field(
+                          tr('Your name', 'اسمك'),
+                          name,
+                          hint: 'Youssef Hebish',
+                          error: errors['name'],
+                          onChanged: (_) => _clear('name'),
+                        ),
                       ),
-                      Field(
-                        tr('Email address', 'الإيميل'),
-                        email,
-                        hint: 'youssef@example.com',
-                        keyboard: TextInputType.emailAddress,
-                        textDirection: TextDirection.ltr,
-                        error: errors['email'],
-                        onChanged: (_) => _clear('email'),
+                      KeyedSubtree(
+                        key: _keys['email'],
+                        child: Field(
+                          tr('Email address', 'الإيميل'),
+                          email,
+                          hint: 'youssef@example.com',
+                          keyboard: TextInputType.emailAddress,
+                          textDirection: TextDirection.ltr,
+                          error: errors['email'],
+                          onChanged: (_) => _clear('email'),
+                        ),
                       ),
-                      Field(
-                        tr('Phone number', 'رقم الموبايل'),
-                        phone,
-                        hint: '01012345678',
-                        keyboard: TextInputType.phone,
-                        textDirection: TextDirection.ltr,
-                        formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
-                        help: tr('Egyptian mobile, 11 digits', 'موبايل مصري، 11 رقم'),
-                        error: errors['phone'],
-                        onChanged: (_) => _clear('phone'),
+                      KeyedSubtree(
+                        key: _keys['phone'],
+                        child: Field(
+                          tr('Phone number', 'رقم الموبايل'),
+                          phone,
+                          hint: '01012345678',
+                          keyboard: TextInputType.phone,
+                          textDirection: TextDirection.ltr,
+                          formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
+                          help: tr('Egyptian mobile, 11 digits', 'موبايل مصري، 11 رقم'),
+                          error: errors['phone'],
+                          onChanged: (_) => _clear('phone'),
+                        ),
                       ),
-                      Field(
-                        tr('Password', 'كلمة السر'),
-                        password,
-                        obscure: hide1,
-                        onEye: () => setState(() => hide1 = !hide1),
-                        textDirection: TextDirection.ltr,
-                        help: tr('8+ characters with a letter and a number', '8 حروف أو أكتر فيها حرف ورقم'),
-                        error: errors['password'],
-                        onChanged: (_) => _clear('password'),
+                      KeyedSubtree(
+                        key: _keys['password'],
+                        child: Field(
+                          tr('Password', 'كلمة السر'),
+                          password,
+                          obscure: hide1,
+                          onEye: () => setState(() => hide1 = !hide1),
+                          textDirection: TextDirection.ltr,
+                          help: tr('8+ characters with a letter and a number', '8 حروف أو أكتر فيها حرف ورقم'),
+                          error: errors['password'],
+                          onChanged: (_) => _clear('password'),
+                        ),
                       ),
-                      Field(
-                        tr('Confirm password', 'أكّد كلمة السر'),
-                        confirm,
-                        obscure: hide2,
-                        onEye: () => setState(() => hide2 = !hide2),
-                        textDirection: TextDirection.ltr,
-                        error: errors['confirm'],
-                        onChanged: (_) => _clear('confirm'),
+                      KeyedSubtree(
+                        key: _keys['confirm'],
+                        child: Field(
+                          tr('Confirm password', 'أكّد كلمة السر'),
+                          confirm,
+                          obscure: hide2,
+                          onEye: () => setState(() => hide2 = !hide2),
+                          textDirection: TextDirection.ltr,
+                          error: errors['confirm'],
+                          onChanged: (_) => _clear('confirm'),
+                        ),
                       ),
                       Row(
+                        key: _keys['terms'],
                         children: [
                           Checkbox(
                             value: agreed,
                             activeColor: blue,
-                            onChanged: (v) => setState(() => agreed = v ?? false),
+                            onChanged: (v) => setState(() {
+                              agreed = v ?? false;
+                              if (agreed) errors.remove('terms'); // ticked → the red line goes away
+                            }),
                           ),
                           Expanded(
                             child: Wrap(

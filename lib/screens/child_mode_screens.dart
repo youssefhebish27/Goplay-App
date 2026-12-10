@@ -6,17 +6,29 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'hero_screen.dart';
 import '../api.dart';
-import '../setup.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home_screen.dart';
 
 /// Who uses the phone in Child Mode.
 class ChildModeKid {
-  final String name, character, callMe;
-  const ChildModeKid({required this.name, required this.character, required this.callMe});
+  final String childId, name, callMe;
+  final String? character; // null until the child picks his hero
+  const ChildModeKid({required this.childId, required this.name, required this.character, required this.callMe});
+
+  ChildModeKid withCharacter(String c) => ChildModeKid(childId: childId, name: name, character: c, callMe: callMe);
 }
+
+/// Child Mode starts with "Pick your hero" the first time: the child picks, not the parent.
+Widget childModeStart(ChildModeKid kid) => kid.character != null
+    ? ChildModeHubScreen(kid)
+    : HeroPickScreen(
+        childName: kid.name,
+        save: (c) => Api.updateChild(kid.childId, {'character': c}),
+        next: (c) => ChildModeHubScreen(kid.withCharacter(c)),
+      );
 
 /// The yellow "Start Child Mode 🚀" button (P-12) and "Let's go!" style.
 class YellowButton extends StatelessWidget {
@@ -75,7 +87,7 @@ class ThisPhoneView extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       const SizedBox(height: 6),
-      Image.asset(characterAsset(kid.character), height: 150, cacheHeight: 450),
+      heroPicture(kid.character, 150),
       const SizedBox(height: 14),
       Text(
         "Use your phone as ${kid.name}'s",
@@ -145,7 +157,7 @@ class ChildModeHubScreen extends StatelessWidget {
     final wide = isWide(context);
     final hello = Row(
       children: [
-        Image.asset(characterAsset(kid.character), height: wide ? 150 : 120, cacheHeight: 450),
+        heroPicture(kid.character, wide ? 150 : 120),
         const SizedBox(width: 6),
         Expanded(
           child: Container(

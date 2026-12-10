@@ -31,12 +31,7 @@ class _RulesScreenState extends State<RulesScreen> {
     setState(() => busy = true);
     try {
       if (d.kidsCallMe != null) await Api.updateMe(kidsCallMe: d.kidsCallMe);
-      final body = {
-        'name': d.name,
-        'ageGroup': d.ageGroup,
-        'character': d.character,
-        'interests': d.interests.toList(),
-      };
+      final body = {'name': d.name, 'ageGroup': d.ageGroup, 'interests': d.interests.toList()};
       final child = d.childId == null ? await Api.createChild(body) : await Api.updateChild(d.childId!, body);
       d.childId = child.id;
       await Api.saveRules(child.id, d.schoolDayMin, d.weekendDifferent ? d.weekendMin : d.schoolDayMin);

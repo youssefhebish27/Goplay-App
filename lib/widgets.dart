@@ -355,3 +355,37 @@ class GoogleButton extends StatelessWidget {
     ),
   );
 }
+
+/// The child's hero in a circle, or a "?" bubble while the child has not picked one yet.
+class HeroAvatar extends StatelessWidget {
+  final String? character;
+  final double radius;
+  const HeroAvatar(this.character, {this.radius = 30, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = character;
+    if (c == null) {
+      return Container(
+        width: radius * 2,
+        height: radius * 2,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(colors: [Color(0xFFE3F0FD), Color(0xFFF3E8FF)]),
+        ),
+        child: Text('❓', style: TextStyle(fontSize: radius * 0.9)),
+      );
+    }
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFFEAF3FC),
+      backgroundImage: ResizeImage(AssetImage('assets/characters/$c.png'), width: (radius * 6).round()),
+    );
+  }
+}
+
+/// The hero as a big picture (Child Mode, the child's phone), or the "?" bubble.
+Widget heroPicture(String? character, double size) => character == null
+    ? HeroAvatar(null, radius: size / 2)
+    : Image.asset('assets/characters/$character.png', width: size, height: size, cacheWidth: (size * 3).round());

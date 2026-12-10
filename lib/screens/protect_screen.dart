@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../guard.dart';
-import '../setup.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -505,7 +504,7 @@ class AllSetScreen extends StatelessWidget {
               child: Column(
                 children: [
                   const Spacer(),
-                  Image.asset(characterAsset(link.character), width: 170, height: 170, cacheWidth: 400),
+                  heroPicture(link.character, 170),
                   const SizedBox(height: 18),
                   Text(
                     "You're all set, ${link.childName}!",

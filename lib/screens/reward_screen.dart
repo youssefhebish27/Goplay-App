@@ -1,6 +1,6 @@
 // F3 step 3 of 4: P-09 Set up your Reward Shop → P-10 New / Edit reward (+ P-10x errors).
-// For now the rewards are kept on the phone only: nothing is sent to the server yet (rewards come
-// with points and missions). No picture for now — each reward has an emoji instead.
+// The picked rewards are saved on the server (/rewards) when the parent taps Continue; going back and
+// changing them updates the same rewards. No picture for now — each reward has an emoji instead.
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +17,7 @@ class RewardItem {
   int points;
   bool selected;
   final bool custom; // made by the parent (can be deleted); the 6 starters can only be edited
+  String? serverId; // set once saved on the server
   RewardItem(this.emoji, this.name, this.points, {this.selected = false, this.custom = false});
 }
 
@@ -40,6 +41,32 @@ class RewardShopScreen extends StatefulWidget {
 
 class _RewardShopScreenState extends State<RewardShopScreen> {
   final rewards = Setup.draft.rewards;
+  final List<RewardItem> removed = []; // deleted here, still to delete on the server
+  bool busy = false;
+
+  /// Picked → saved (new or changed) · not picked or deleted → removed from the server.
+  Future<void> _save() async {
+    setState(() => busy = true);
+    try {
+      await Future.wait([
+        for (final r in rewards)
+          if (r.selected && r.serverId == null)
+            Api.createReward(r.name, r.emoji, r.points).then((id) => r.serverId = id)
+          else if (r.selected)
+            Api.updateReward(r.serverId!, r.name, r.emoji, r.points)
+          else if (r.serverId != null)
+            Api.deleteReward(r.serverId!).then((_) => r.serverId = null),
+        for (final r in removed)
+          if (r.serverId != null) Api.deleteReward(r.serverId!),
+      ]);
+      removed.clear();
+      if (mounted) goTo(context, ConnectScreen(widget.child));
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.friendly);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<void> _open([RewardItem? edit]) async {
     final result = await Navigator.of(context)
@@ -48,6 +75,7 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
     setState(() {
       if (result.deleted) {
         rewards.remove(edit);
+        removed.add(edit!);
       } else if (edit == null) {
         rewards.add(result.item..selected = true); // a new reward is picked at once
       }
@@ -61,7 +89,8 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
     final wide = isWide(context);
     final continueButton = BigButton(
       n == 0 ? 'Continue without rewards' : 'Continue · $n selected',
-      onTap: () => goTo(context, ConnectScreen(widget.child)),
+      busy: busy,
+      onTap: busy ? null : _save,
     );
     return CloseAppOnBack(
       child: Scaffold(

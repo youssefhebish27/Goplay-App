@@ -20,6 +20,13 @@ class AddChildScreen extends StatefulWidget {
 class _AddChildScreenState extends State<AddChildScreen> {
   final d = Setup.draft;
   late final name = TextEditingController(text: d.name);
+
+  @override
+  void initState() {
+    super.initState();
+    loadInterests().then((_) => mounted ? setState(() {}) : null); // the server's list, if it answers
+  }
+
   Map<String, String> errors = {};
 
   @override
@@ -31,7 +38,6 @@ class _AddChildScreenState extends State<AddChildScreen> {
   void _continue() {
     d.name = name.text.trim();
     final e = <String, String>{};
-    if (d.character == null) e['character'] = tr('Pick a character for your child', 'اختار شخصية لطفلك');
     if (d.name.length < 2 || d.name.length > 20 || !_nameRx.hasMatch(d.name)) {
       e['name'] = tr('Use 2–20 letters (no numbers or symbols)', 'استخدم من 2 لـ 20 حرف (من غير أرقام أو رموز)');
     }
@@ -102,41 +108,53 @@ class _AddChildScreenState extends State<AddChildScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _label(
-                          tr('Choose a character', 'اختار شخصية'),
-                          side: tr('your child can change it later', 'طفلك يقدر يغيّرها بعدين'),
-                        ),
-                        SizedBox(
-                          height: 66,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
+                        // The child picks his own hero the first time he opens GoPlay (hero_screen.dart)
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1ECFF),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Row(
                             children: [
-                              for (final c in characters)
-                                GestureDetector(
-                                  onTap: () => setState(() => d.character = c),
-                                  child: Container(
-                                    margin: const EdgeInsetsDirectional.only(end: 10),
-                                    padding: const EdgeInsets.all(3),
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: d.character == c
-                                            ? blue
-                                            : (errors['character'] != null ? red : Colors.transparent),
-                                        width: 3,
+                              SizedBox(
+                                width: 86,
+                                height: 44,
+                                child: Stack(
+                                  children: [
+                                    for (final (i, c) in const [
+                                      'k1_boy_yellow',
+                                      'k4_girl_pink',
+                                      'k2_boy_green',
+                                    ].indexed)
+                                      Positioned(
+                                        left: i * 21.0,
+                                        child: Container(
+                                          decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+                                          padding: const EdgeInsets.all(2),
+                                          child: HeroAvatar(c, radius: 20),
+                                        ),
                                       ),
-                                    ),
-                                    child: CircleAvatar(
-                                      radius: 27,
-                                      backgroundColor: const Color(0xFFEAF3FC),
-                                      backgroundImage: ResizeImage(AssetImage(characterAsset(c)), width: 180),
-                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  tr(
+                                    'Your child picks their own hero the first time they open GoPlay.',
+                                    'طفلك هيختار بطله بنفسه أول مرة يفتح GoPlay.',
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    color: Color(0xFF4A3A99),
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
+                              ),
                             ],
                           ),
                         ),
-                        if (errors['character'] != null) ErrorLine(errors['character']!),
                         const SizedBox(height: 14),
                         Field(
                           tr("Child's name", 'اسم الطفل'),

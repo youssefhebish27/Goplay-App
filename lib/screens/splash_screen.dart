@@ -68,7 +68,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     // child phone: protection not finished → C-02 · finished → the child's screen
     final s = await Guard.permissions();
     final ready = requiredPerms.every((p) => s[p.key] == true);
-    if (mounted) goTo(context, ready ? ChildReadyScreen(link) : ProtectScreen(link));
+    if (mounted) goTo(context, heroFirst(link, (l) => ready ? ChildReadyScreen(l) : ProtectScreen(l)));
   }
 
   Future<void> _loadPictures() async {

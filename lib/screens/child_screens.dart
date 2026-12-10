@@ -7,9 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import 'hero_screen.dart';
 import '../api.dart';
 import '../guard.dart';
-import '../setup.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -110,7 +110,7 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
       final link = await Api.childConnect(code);
       done = true;
       unawaited(camera.stop().catchError((_) {}));
-      if (mounted) goTo(context, ChildHiScreen(link)); // connected: no way back to this screen
+      if (mounted) goTo(context, heroFirst(link, ChildHiScreen.new)); // connected: no way back to this screen
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() {
@@ -400,13 +400,7 @@ class ChildHiScreen extends StatelessWidget {
             child: Column(
               children: [
                 const Spacer(flex: 2),
-                Image.asset(
-                  characterAsset(link.character),
-                  width: 210,
-                  height: 210,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => Image.asset(characterAsset('k1_boy_yellow'), width: 210, height: 210),
-                ),
+                heroPicture(link.character, 210),
                 const SizedBox(height: 26),
                 Text(
                   'Hi ${link.childName}! 👋',
@@ -521,7 +515,7 @@ class ChildReadyScreen extends StatelessWidget {
               child: Column(
                 children: [
                   const Spacer(),
-                  Image.asset(characterAsset(link.character), width: 170, height: 170, cacheWidth: 400),
+                  heroPicture(link.character, 170),
                   const SizedBox(height: 16),
                   Text(
                     'Hi ${link.childName}! 👋',
@@ -567,3 +561,15 @@ class ChildReadyScreen extends StatelessWidget {
     );
   }
 }
+
+/// The child's phone asks "Pick your hero" first if the child has not picked one yet.
+Widget heroFirst(ChildLink link, Widget Function(ChildLink) then) => link.character != null
+    ? then(link)
+    : HeroPickScreen(
+        childName: link.childName,
+        save: (c) async {
+          await Api.childPickHero(link.deviceToken, c);
+          await link.withCharacter(c).save(); // the next launch remembers it
+        },
+        next: (c) => then(link.withCharacter(c)),
+      );

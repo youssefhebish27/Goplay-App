@@ -126,6 +126,7 @@ class _CreatePinScreenState extends State<CreatePinScreen> {
       const SizedBox(height: 14),
       Text(
         confirming ? tr('Confirm your PIN', 'أكّد الرقم السري') : tr('Create your Parent PIN', 'اعمل الرقم السري'),
+        textAlign: TextAlign.center, // both pages look the same, so nothing jumps
         style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: navy),
       ),
       const SizedBox(height: 6),

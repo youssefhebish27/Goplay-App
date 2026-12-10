@@ -17,8 +17,19 @@ const characters = ['k1_boy_yellow', 'k2_boy_green', 'k3_boy_red', 'k4_girl_pink
 
 String characterAsset(String key) => 'assets/characters/$key.png';
 
-/// The 10 interests: key saved on the server → (emoji, English, Arabic).
-const interests = {
+/// Each hero's name and colour, shown when the child picks (English, Arabic, colour).
+const heroes = {
+  'k1_boy_yellow': ('Sunny', 'صني', Color(0xFFFFC83D)),
+  'k2_boy_green': ('Leo', 'ليو', Color(0xFF3CC98B)),
+  'k3_boy_red': ('Max', 'ماكس', Color(0xFFFF6B5E)),
+  'k4_girl_pink': ('Rosy', 'روزي', Color(0xFFFF8CC6)),
+  'k5_girl_yellow': ('Goldie', 'جولدي', Color(0xFFFFB627)),
+  'k6_girl_purple': ('Luna', 'لونا', Color(0xFF9B7BFF)),
+};
+
+/// The interests: key saved on the server → (emoji, English, Arabic).
+/// Starts with the built-in 10; loadInterests() replaces them with the server's categories.
+var interests = <String, (String, String, String)>{
   'drawing': ('🎨', 'Drawing', 'رسم'),
   'building': ('🧱', 'Building', 'بناء'),
   'cleaning': ('🧹', 'Cleaning', 'تنضيف'),
@@ -31,6 +42,16 @@ const interests = {
   'study': ('🎒', 'Study', 'مذاكرة'),
 };
 
+/// GET /categories → the interests list (kept as it is if the server can't be reached).
+Future<void> loadInterests() async {
+  try {
+    final list = await Api.categories();
+    if (list.isNotEmpty) interests = {for (final c in list) c.$1: (c.$2, c.$3, c.$4)};
+  } on ApiError {
+    // keep the built-in list
+  }
+}
+
 const ageGroups = {'A6_7': '6–7', 'A8_9': '8–9', 'A10_11': '10–11', 'A12_13': '12–13'};
 
 /// "Adam calls you" choices for each language.
@@ -39,8 +60,7 @@ List<String> get callNames => Lang.ar ? ['ماما', 'بابا', 'مامي', 'ب
 /// The first child while the parent sets him up (kept when going back from P-08 to P-07).
 class ChildDraft {
   String? childId; // set once the child is saved on the server
-  String? character;
-  String name = '';
+  String name = ''; // the child picks the character himself (hero_screen.dart)
   String? ageGroup;
   final Set<String> interests = {};
   String? kidsCallMe;
@@ -80,7 +100,6 @@ Future<void> openStep(BuildContext context, Me me) async {
       final rules = await Api.rules(child.id);
       d
         ..childId = child.id
-        ..character = child.character
         ..name = child.name
         ..ageGroup = child.ageGroup
         ..schoolDayMin = rules.schoolDayLimitMin
