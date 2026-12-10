@@ -8,6 +8,7 @@ import android.content.Context
 import android.util.Log
 import com.goplay.lock.CairoDay
 import com.goplay.lock.GuardService
+import com.goplay.lock.Notifs
 import com.goplay.lock.Permissions
 import com.goplay.lock.Prefs
 import com.goplay.lock.TrustedClock
@@ -105,9 +106,8 @@ object PolicySync {
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
             PendingIntent.getActivity(ctx, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        val n = Notification.Builder(ctx, CH_PROTECTION)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("GoPlay needs you 🛡️")
+        val n = Notifs.styled(ctx, Notification.Builder(ctx, CH_PROTECTION))
+            .setContentTitle("🛡️ GoPlay needs you")
             .setContentText("A setting was turned off. Tap to turn it on again.")
             .setOngoing(true)
             .apply { if (open != null) setContentIntent(open) }

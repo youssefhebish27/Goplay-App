@@ -61,8 +61,7 @@ object Warnings {
         val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
             PendingIntent.getActivity(c, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        val n = Notification.Builder(c, CH)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        val n = Notifs.styled(c, Notification.Builder(c, CH))
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))

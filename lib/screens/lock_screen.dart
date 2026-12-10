@@ -1,8 +1,11 @@
 // The lock screen, drawn over every app on the child's phone (and inside GoPlay while locked):
-// C-06b "Dad locked your phone" · C-05 "Time's up for today" · C-06 Bedtime / a schedule.
-// The child's own hero (sad when the phone is locked, sleepy-happy at bedtime), a countdown,
-// ideas for something fun offline, and only two buttons: Call Mum/Dad and Emergency.
-// There is no "Open GoPlay" here: while locked, GoPlay shows this same screen.
+// C-06b "Phone break" (the parent paused it) · C-05 "That's all for today" · C-06 Bedtime / a schedule.
+//
+// Design: calm, not scary. A soft background in the child's hero colour (a quiet night at bedtime),
+// the hero talking kindly in a round frame, one short title, a white countdown card, a few ideas
+// for something to do offline, and only two buttons: Call Mum/Dad and Emergency.
+// Responsive: every size comes from the screen (phone, small phone, tablet, landscape),
+// and the two buttons are always on screen.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -10,18 +13,34 @@ import 'package:flutter/services.dart';
 import 'package:goplay_lock/goplay_lock.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../fun.dart';
+import '../setup.dart';
+import '../theme.dart';
 
-/// "assets/characters/k4_girl_pink_sad.webp"; the plain picture if the mood is missing.
+/// "assets/characters/k4_girl_pink_talk.webp"
 String moodAsset(String? character, String mood) =>
     'assets/characters/${character ?? 'k1_boy_yellow'}${mood.isEmpty ? '.png' : '_$mood.webp'}';
 
 class LockScreen extends StatefulWidget {
-  /// Shown inside GoPlay (the child opened the app while locked): no Back, same look.
+  /// Shown inside GoPlay (the child opened the app while locked). Same look.
   final bool inApp;
   const LockScreen({super.key, this.inApp = false});
   @override
   State<LockScreen> createState() => _LockScreenState();
+}
+
+/// Everything that changes between the three kinds of lock.
+class _Look {
+  final bool night;
+  final String chip, title, line, mood;
+  final List<String> ideas;
+  const _Look({
+    required this.night,
+    required this.chip,
+    required this.title,
+    required this.line,
+    required this.mood,
+    required this.ideas,
+  });
 }
 
 class _LockScreenState extends State<LockScreen> {
@@ -46,162 +65,147 @@ class _LockScreenState extends State<LockScreen> {
   String get who => (s['kidsCallMe'] as String?) ?? 'Mum';
   String get name => ((s['childName'] as String?) ?? '').split(' ').first;
   String? get character => s['character'] as String?;
+  Color get heroColor => heroes[character]?.$3 ?? const Color(0xFF7B8CF6);
+
+  _Look get look {
+    final until = s['until'] is int ? s['until'] as int : null;
+    return switch (s['state'] as String?) {
+      'TIME_UP' => const _Look(
+        night: false,
+        chip: "⏳  Time's up",
+        title: "That's all for today",
+        line: 'Great job! Your phone rests until tomorrow.',
+        mood: 'talk',
+        ideas: _day,
+      ),
+      'SCHEDULE' => _Look(
+        night: true,
+        chip: '🌙  ${s['name'] ?? 'Quiet time'}',
+        title: name.isEmpty ? 'Sleep well!' : 'Sleep well, $name!',
+        line: 'Your phone is resting too.',
+        mood: 'happy',
+        ideas: const ['📖 A bedtime story', '🧸 Cuddle time', '🦷 Brush your teeth', '💭 Sweet dreams'],
+      ),
+      _ => _Look(
+        night: false,
+        chip: '⏸  Phone break',
+        title: 'Time for a little break',
+        line: until == null
+            ? '$who paused your phone. It opens when $who says so.'
+            : '$who paused your phone for a while.',
+        mood: 'talk',
+        ideas: _day,
+      ),
+    };
+  }
+
+  static const _day = [
+    '🎨 Draw your hero',
+    '📚 Read a story',
+    '⚽ Play outside',
+    '🧱 Build something',
+    '🧩 Do a puzzle',
+    '🌱 Water a plant',
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final state = s['state'] as String?;
-    final until = s['until'] is int ? s['until'] as int : null;
-    final bedtime = state == 'SCHEDULE';
-    final (List<Color> sky, String title, String line) = switch (state) {
-      'TIME_UP' => (
-        const [Color(0xFFFF8A65), Color(0xFFF06292), Color(0xFFBA68C8)],
-        "Time's up for today",
-        'Your phone rests until tomorrow',
-      ),
-      'SCHEDULE' => (
-        const [Color(0xFF0F1C4D), Color(0xFF232C72), Color(0xFF3B3F99)],
-        '${s['name'] ?? 'Quiet'} time',
-        'Your phone is resting',
-      ),
-      _ => (
-        const [Color(0xFF5C6CF0), Color(0xFF7B6CF6), Color(0xFF9B6CF6)],
-        '$who paused your phone',
-        until == null ? 'It opens when $who unlocks it' : 'It opens in',
-      ),
-    };
+    final l = look;
+    final until = s['until'] is int && s['state'] != 'TIME_UP' ? s['until'] as int : null;
+    final ink = l.night ? Colors.white : navy;
+    final soft = l.night ? const Color(0xB3FFFFFF) : grey;
     return PopScope(
       canPop: false, // Back does nothing
       child: Scaffold(
-        body: Container(
-          width: double.infinity,
+        body: AnimatedContainer(
+          duration: const Duration(milliseconds: 500),
           decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: sky),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: l.night
+                  ? const [Color(0xFF151C45), Color(0xFF26306E)]
+                  : [Color.lerp(heroColor, Colors.white, 0.80)!, const Color(0xFFF7F9FC)],
+            ),
           ),
           child: CustomPaint(
-            painter: _Sky(night: bedtime),
+            painter: _Sky(night: l.night, tint: heroColor),
             child: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-                    // Call and Emergency are always on screen at the bottom; everything above them
-                    // shrinks to fit a short screen (over other apps the window is shorter).
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: SizedBox(
-                              width: math.min(MediaQuery.sizeOf(context).width - 48, 432),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // the hero in a soft glow: sad when locked, smiling at bedtime
-                                  PopIn(
-                                    child: Bob(
-                                      height: 8,
-                                      stopAfter: const Duration(seconds: 8),
-                                      child: Container(
-                                        width: 210,
-                                        height: 210,
-                                        padding: const EdgeInsets.all(14),
-                                        decoration: const BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          gradient: RadialGradient(colors: [Color(0x55FFFFFF), Color(0x00FFFFFF)]),
-                                        ),
-                                        child: Image.asset(
-                                          moodAsset(character, bedtime ? 'happy' : 'sad'),
-                                          cacheWidth: 520,
-                                          fit: BoxFit.contain,
-                                          errorBuilder: (_, _, _) => Image.asset(
-                                            moodAsset(character, ''),
-                                            cacheWidth: 520,
-                                            fit: BoxFit.contain,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  PopIn(
-                                    delay: 120,
-                                    child: Text(
-                                      bedtime ? '🌙  $title' : title,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  PopIn(
-                                    delay: 200,
-                                    child: Text(
-                                      line,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Color(0xE6FFFFFF),
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  if (until != null && state != 'TIME_UP') ...[
-                                    const SizedBox(height: 10),
-                                    PopIn(
-                                      delay: 260,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0x26FFFFFF),
-                                          borderRadius: BorderRadius.circular(24),
-                                        ),
-                                        child: _Countdown(until, size: 52),
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 22),
-                                  PopIn(
-                                    delay: 340,
-                                    child: _Ideas(
-                                      bedtime
-                                          ? 'Sleep well${name.isEmpty ? '' : ', $name'}! 💤'
-                                          : 'Time for something fun offline!',
-                                      bedtime
-                                          ? const ['📖 A bedtime story', '🧸 Cuddle time', '💭 Sweet dreams']
-                                          : _ideas,
-                                    ),
-                                  ),
-                                ],
-                              ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final w = box.maxWidth, h = box.maxHeight;
+                  final wide = w > h && w >= 560; // landscape phone or tablet
+                  // one scale for text and spacing, from the shorter side (360 dp phone = 1.0)
+                  final k = (math.min(w, h) / 360).clamp(0.85, 1.4);
+                  final hero = wide ? math.min(h * 0.42, w * 0.26) : (math.min(w * 0.46, h * 0.25)).clamp(96.0, 230.0);
+
+                  final top = _Top(
+                    look: l,
+                    character: character,
+                    heroColor: heroColor,
+                    heroSize: hero,
+                    k: k,
+                    ink: ink,
+                    soft: soft,
+                  );
+                  final middle = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _TimeCard(until: until, night: l.night, k: k, who: who, timeUp: s['state'] == 'TIME_UP'),
+                      SizedBox(height: 14 * k),
+                      _Ideas(l.ideas, night: l.night, k: k),
+                    ],
+                  );
+                  final buttons = _Buttons(who: who, phone: s['parentPhone'] as String?, night: l.night, k: k);
+
+                  final pad = EdgeInsets.symmetric(horizontal: (w * 0.06).clamp(16.0, 40.0), vertical: 12 * k);
+                  if (wide) {
+                    return Padding(
+                      padding: pad,
+                      child: Row(
+                        children: [
+                          Expanded(child: _fit(top)),
+                          SizedBox(width: 24 * k),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Expanded(child: _fit(middle)),
+                                buttons,
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
+                        ],
+                      ),
+                    );
+                  }
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Padding(
+                        padding: pad,
+                        child: Column(
                           children: [
+                            // everything above the buttons: centred, and it scrolls only if the screen is very short
                             Expanded(
-                              child: _GlassButton('📞  Call $who', () {
-                                HapticFeedback.lightImpact();
-                                GoplayLock.dial(s['parentPhone'] as String?);
-                              }),
+                              child: _fit(
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    top,
+                                    SizedBox(height: 18 * k),
+                                    middle,
+                                  ],
+                                ),
+                              ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _GlassButton('🚨  Emergency', () {
-                                HapticFeedback.lightImpact();
-                                GoplayLock.dial('123');
-                              }),
-                            ),
+                            SizedBox(height: 12 * k),
+                            buttons,
                           ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -210,21 +214,237 @@ class _LockScreenState extends State<LockScreen> {
     );
   }
 
-  static const _ideas = [
-    '🎨 Draw your hero',
-    '📚 Read a story',
-    '⚽ Play outside',
-    '🧱 Build something',
-    '🧩 Do a puzzle',
-    '🌱 Water a plant',
-  ];
+  /// Centred in the space; scrolls (instead of overflowing) on a very short window.
+  Widget _fit(Widget child) => LayoutBuilder(
+    builder: (context, c) => SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: c.maxHeight),
+        child: Center(child: child),
+      ),
+    ),
+  );
 }
 
-/// A glass card with a title and idea chips that change every few seconds.
+/// The chip, the hero and the title.
+class _Top extends StatelessWidget {
+  final _Look look;
+  final String? character;
+  final Color heroColor, ink, soft;
+  final double heroSize, k;
+  const _Top({
+    required this.look,
+    required this.character,
+    required this.heroColor,
+    required this.heroSize,
+    required this.k,
+    required this.ink,
+    required this.soft,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        padding: EdgeInsets.symmetric(horizontal: 14 * k, vertical: 6 * k),
+        decoration: BoxDecoration(
+          color: look.night ? const Color(0x1FFFFFFF) : Colors.white,
+          borderRadius: BorderRadius.circular(30),
+          boxShadow: look.night
+              ? null
+              : const [BoxShadow(color: Color(0x120B1B3F), blurRadius: 10, offset: Offset(0, 3))],
+        ),
+        child: Text(
+          look.chip,
+          style: TextStyle(fontSize: 13.5 * k, fontWeight: FontWeight.w800, color: ink),
+        ),
+      ),
+      SizedBox(height: 16 * k),
+      _HeroFrame(character: character, mood: look.mood, color: heroColor, size: heroSize, night: look.night),
+      SizedBox(height: 16 * k),
+      Text(
+        look.title,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 22 * k, fontWeight: FontWeight.w900, color: ink, height: 1.2),
+      ),
+      SizedBox(height: 6 * k),
+      Text(
+        look.line,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 14.5 * k, fontWeight: FontWeight.w600, color: soft, height: 1.35),
+      ),
+    ],
+  );
+}
+
+/// The hero in a soft round frame: the picture's flat bottom edge disappears into the circle.
+/// Breathes for a few seconds, then rests (the lock can stay up for hours); a tap wakes it up.
+class _HeroFrame extends StatefulWidget {
+  final String? character, mood;
+  final Color color;
+  final double size;
+  final bool night;
+  const _HeroFrame({
+    required this.character,
+    required this.mood,
+    required this.color,
+    required this.size,
+    required this.night,
+  });
+
+  @override
+  State<_HeroFrame> createState() => _HeroFrameState();
+}
+
+class _HeroFrameState extends State<_HeroFrame> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+  Timer? rest;
+
+  @override
+  void initState() {
+    super.initState();
+    _wake();
+  }
+
+  void _wake() {
+    c.repeat(reverse: true);
+    rest?.cancel();
+    rest = Timer(const Duration(seconds: 6), () {
+      if (mounted) c.animateTo(0, duration: const Duration(milliseconds: 500), curve: Curves.easeOut);
+    });
+  }
+
+  @override
+  void dispose() {
+    rest?.cancel();
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.size;
+    final picture = Image.asset(
+      moodAsset(widget.character, widget.mood ?? 'talk'),
+      width: d * 0.98,
+      fit: BoxFit.fitWidth,
+      alignment: Alignment.bottomCenter,
+      cacheWidth: (d * 2.4).round(),
+      errorBuilder: (_, _, _) => Image.asset(moodAsset(widget.character, ''), width: d, fit: BoxFit.cover),
+    );
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _wake();
+      },
+      child: RepaintBoundary(
+        child: Container(
+          width: d,
+          height: d,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: widget.night ? const Color(0x1AFFFFFF) : Colors.white,
+            border: Border.all(
+              color: widget.night ? const Color(0x33FFFFFF) : widget.color.withValues(alpha: 0.55),
+              width: math.max(3, d * 0.025),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: (widget.night ? Colors.black : widget.color).withValues(alpha: 0.18),
+                blurRadius: d * 0.18,
+                offset: Offset(0, d * 0.05),
+              ),
+            ],
+          ),
+          child: ClipOval(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        colors: [
+                          widget.color.withValues(alpha: widget.night ? 0.25 : 0.30),
+                          widget.color.withValues(alpha: 0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                // the picture sits on the bottom of the circle and gently rises and falls
+                AnimatedBuilder(
+                  animation: c,
+                  builder: (_, child) => Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: -d * 0.02 + d * 0.035 * Curves.easeInOut.transform(c.value),
+                    child: child!,
+                  ),
+                  child: RepaintBoundary(child: picture),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Opens in 24:18" on a white card (or a short line when only the parent can open it).
+class _TimeCard extends StatelessWidget {
+  final int? until;
+  final bool night, timeUp;
+  final double k;
+  final String who;
+  const _TimeCard({required this.until, required this.night, required this.k, required this.who, required this.timeUp});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = night ? Colors.white : navy;
+    final label = until == null ? 'Opens' : 'Opens in';
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 18 * k, vertical: 12 * k),
+      decoration: BoxDecoration(
+        color: night ? const Color(0x14FFFFFF) : Colors.white,
+        borderRadius: BorderRadius.circular(20 * k),
+        border: night ? Border.all(color: const Color(0x26FFFFFF)) : null,
+        boxShadow: night ? null : const [BoxShadow(color: Color(0x0F0B1B3F), blurRadius: 14, offset: Offset(0, 4))],
+      ),
+      child: Row(
+        children: [
+          Text('🕒', style: TextStyle(fontSize: 22 * k)),
+          SizedBox(width: 12 * k),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14.5 * k,
+              fontWeight: FontWeight.w700,
+              color: night ? const Color(0xB3FFFFFF) : grey,
+            ),
+          ),
+          const Spacer(),
+          if (until != null)
+            _Countdown(until!, size: 28 * k, color: ink)
+          else
+            Text(
+              timeUp ? 'Tomorrow' : 'When $who says',
+              style: TextStyle(fontSize: 17 * k, fontWeight: FontWeight.w900, color: ink),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Ideas for now": 3 small chips that change every few seconds.
 class _Ideas extends StatefulWidget {
-  final String title;
   final List<String> ideas;
-  const _Ideas(this.title, this.ideas);
+  final bool night;
+  final double k;
+  const _Ideas(this.ideas, {required this.night, required this.k});
 
   @override
   State<_Ideas> createState() => _IdeasState();
@@ -237,7 +457,7 @@ class _IdeasState extends State<_Ideas> {
   @override
   void initState() {
     super.initState();
-    t = Timer.periodic(const Duration(seconds: 6), (_) {
+    t = Timer.periodic(const Duration(seconds: 7), (_) {
       // only while the lock screen is on screen
       if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) setState(() => start += 3);
     });
@@ -251,56 +471,120 @@ class _IdeasState extends State<_Ideas> {
 
   @override
   Widget build(BuildContext context) {
+    final k = widget.k, night = widget.night;
     final n = widget.ideas.length;
     final shown = [for (var i = 0; i < math.min(3, n); i++) widget.ideas[(start + i) % n]];
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-      decoration: BoxDecoration(
-        color: const Color(0x26FFFFFF),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0x40FFFFFF)),
-      ),
-      child: Column(
-        children: [
-          Text(
-            widget.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+    return Column(
+      children: [
+        Text(
+          night ? 'Before you sleep' : 'Ideas for now',
+          style: TextStyle(
+            fontSize: 13.5 * k,
+            fontWeight: FontWeight.w800,
+            color: night ? const Color(0xB3FFFFFF) : grey,
           ),
-          const SizedBox(height: 12),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 400),
-            child: Wrap(
-              key: ValueKey(start),
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final x in shown)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-                    child: Text(
-                      x,
-                      style: const TextStyle(color: Color(0xFF2B2E6B), fontSize: 14, fontWeight: FontWeight.w800),
+        ),
+        SizedBox(height: 8 * k),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          child: Wrap(
+            key: ValueKey(start),
+            alignment: WrapAlignment.center,
+            spacing: 8 * k,
+            runSpacing: 8 * k,
+            children: [
+              for (final x in shown)
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 12 * k, vertical: 8 * k),
+                  decoration: BoxDecoration(
+                    color: night ? const Color(0x14FFFFFF) : Colors.white,
+                    borderRadius: BorderRadius.circular(16 * k),
+                    border: Border.all(color: night ? const Color(0x26FFFFFF) : line),
+                  ),
+                  child: Text(
+                    x,
+                    style: TextStyle(
+                      fontSize: 13.5 * k,
+                      fontWeight: FontWeight.w800,
+                      color: night ? Colors.white : navy,
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// The big "9:12:40". Only these digits redraw every second (not the whole screen),
-/// and the clock stops while the lock screen is hidden.
+/// Call Mum/Dad (main) and Emergency. Calls always work, even while locked.
+class _Buttons extends StatelessWidget {
+  final String who;
+  final String? phone;
+  final bool night;
+  final double k;
+  const _Buttons({required this.who, required this.phone, required this.night, required this.k});
+
+  @override
+  Widget build(BuildContext context) {
+    final h = (52 * k).clamp(48.0, 64.0);
+    Widget button(String text, IconData icon, Color bg, Color fg, Color? border, VoidCallback onTap) => Expanded(
+      child: Material(
+        color: bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: border == null ? BorderSide.none : BorderSide(color: border, width: 1.5),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          child: SizedBox(
+            height: h,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: fg, size: 20 * k),
+                SizedBox(width: 8 * k),
+                Flexible(
+                  child: Text(
+                    text,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: fg, fontSize: 15.5 * k, fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        button('Call $who', Icons.call_rounded, blue, Colors.white, null, () => GoplayLock.dial(phone)),
+        SizedBox(width: 12 * k),
+        button(
+          'Emergency',
+          Icons.emergency_rounded,
+          night ? const Color(0x14FFFFFF) : Colors.white,
+          night ? const Color(0xFFFF8A80) : red,
+          night ? const Color(0x40FF8A80) : const Color(0x40D64545),
+          () => GoplayLock.dial('123'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The "24:18". Only these digits redraw every second, and only while the screen is shown.
 class _Countdown extends StatefulWidget {
   final int untilMs;
   final double size;
-  const _Countdown(this.untilMs, {required this.size});
+  final Color color;
+  const _Countdown(this.untilMs, {required this.size, required this.color});
   @override
   State<_Countdown> createState() => _CountdownState();
 }
@@ -332,10 +616,9 @@ class _CountdownState extends State<_Countdown> {
       child: Text(
         h > 0 ? '$h:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}',
         style: TextStyle(
-          color: Colors.white,
+          color: widget.color,
           fontSize: widget.size,
           fontWeight: FontWeight.w900,
-          letterSpacing: 1,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
@@ -343,62 +626,40 @@ class _CountdownState extends State<_Countdown> {
   }
 }
 
-/// Soft dots in the sky (stars at night), always in the same places.
+/// Day: a few big soft bubbles in the hero colour. Night: small stars. Always in the same places.
 class _Sky extends CustomPainter {
   final bool night;
-  _Sky({required this.night});
+  final Color tint;
+  _Sky({required this.night, required this.tint});
 
-  static const _spots = [
-    (0.10, 0.08, 2.6),
-    (0.77, 0.06, 3.0),
-    (0.54, 0.12, 1.8),
-    (0.90, 0.18, 2.4),
-    (0.22, 0.20, 1.8),
-    (0.06, 0.36, 2.0),
-    (0.93, 0.42, 1.8),
-    (0.30, 0.50, 1.6),
-    (0.72, 0.56, 2.2),
-    (0.12, 0.66, 1.8),
-    (0.86, 0.72, 1.6),
-    (0.46, 0.78, 2.0),
+  static const _stars = [
+    (0.08, 0.07, 2.4),
+    (0.80, 0.05, 3.0),
+    (0.55, 0.11, 1.8),
+    (0.92, 0.20, 2.2),
+    (0.20, 0.22, 1.6),
+    (0.05, 0.40, 2.0),
+    (0.94, 0.46, 1.6),
+    (0.14, 0.68, 1.8),
+    (0.88, 0.74, 1.6),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = night ? const Color(0x99FFFFFF) : const Color(0x33FFFFFF);
-    for (final (x, y, r) in _spots) {
-      canvas.drawCircle(Offset(x * size.width, y * size.height), night ? r : r * 3, p);
+    if (night) {
+      final p = Paint()..color = const Color(0x99FFFFFF);
+      for (final (x, y, r) in _stars) {
+        canvas.drawCircle(Offset(x * size.width, y * size.height), r, p);
+      }
+      return;
     }
+    final p = Paint()..color = tint.withValues(alpha: 0.10);
+    final s = math.min(size.width, size.height);
+    canvas.drawCircle(Offset(size.width * 0.95, size.height * 0.08), s * 0.28, p);
+    canvas.drawCircle(Offset(size.width * 0.02, size.height * 0.48), s * 0.20, p);
+    canvas.drawCircle(Offset(size.width * 0.90, size.height * 0.92), s * 0.24, p);
   }
 
   @override
-  bool shouldRepaint(_Sky old) => old.night != night;
-}
-
-class _GlassButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _GlassButton(this.label, this.onTap);
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: const Color(0x2EFFFFFF),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: Color(0x66FFFFFF), width: 1.5),
-    ),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: onTap,
-      child: SizedBox(
-        height: 58,
-        child: Center(
-          child: Text(
-            label,
-            style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w800),
-          ),
-        ),
-      ),
-    ),
-  );
+  bool shouldRepaint(_Sky old) => old.night != night || old.tint != tint;
 }

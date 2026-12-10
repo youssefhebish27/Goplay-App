@@ -67,13 +67,39 @@ object Dialer {
 object Notifs {
     const val GUARD_ID = 7
     private const val CH_GUARD = "goplay_guard"
+    private const val BRAND = 0xFF2F80ED.toInt()
+
+    /**
+     * The GoPlay look for every notification: the GoPlay mark as the small icon, the brand blue,
+     * and the child's own hero (the one they picked) as the big picture.
+     */
+    fun styled(c: Context, b: Notification.Builder): Notification.Builder {
+        b.setSmallIcon(R.drawable.ic_stat_goplay).setColor(BRAND)
+        hero(c)?.let { b.setLargeIcon(it) }
+        return b
+    }
+
+    @Volatile private var heroCache: Pair<String, android.graphics.Bitmap>? = null
+
+    /** The child's hero picture from the app's own assets (flutter_assets/assets/characters/k1_boy_yellow.png). */
+    private fun hero(c: Context): android.graphics.Bitmap? {
+        val key = Prefs.get(c).policy()?.character ?: return null
+        heroCache?.let { if (it.first == key) return it.second }
+        return runCatching {
+            c.assets.open("flutter_assets/assets/characters/$key.png").use {
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 } // ~240 px is plenty
+                android.graphics.BitmapFactory.decodeStream(it, null, opts)
+            }
+        }.getOrNull()?.also { heroCache = key to it }
+    }
 
     fun guard(c: Context): Notification {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH_GUARD) == null)
             nm.createNotificationChannel(NotificationChannel(CH_GUARD, "GoPlay protection", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(c, CH_GUARD)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setSmallIcon(R.drawable.ic_stat_goplay)
+            .setColor(BRAND)
             .setContentTitle("GoPlay is protecting this phone")
             .setOngoing(true)
             .build()
