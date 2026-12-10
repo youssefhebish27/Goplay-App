@@ -71,6 +71,7 @@ class GuardService : Service() {
         val state = PolicyEngine.decide(policy, now, usedMin)
         val was = LockStateHolder.state
         LockStateHolder.update(this, state, policy, usedMin)
+        Warnings.check(this, policy, state, now) // C-04b: 5 and 1 minutes before a lock
 
         // The lock ended by itself (timer or schedule) while the lock screen was up → back to GoPlay.
         if (was.isLocked && !state.isLocked && Wall.showing) { Wall.openApp(this, null); return }

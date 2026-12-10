@@ -438,7 +438,7 @@ class ChildHiScreen extends StatelessWidget {
                 const Spacer(flex: 3),
                 BigButton('Continue', onTap: () => goTo(context, ProtectScreen(link))),
                 const SizedBox(height: 6),
-                const ResetButton(),
+                ResetButton(link: link),
               ],
             ),
           ),
@@ -452,33 +452,73 @@ class ChildHiScreen extends StatelessWidget {
 /// stop the lock, forget the connection on this phone and go back to Welcome.
 /// (In the real app only the parent can unpair.)
 class ResetButton extends StatelessWidget {
-  const ResetButton({super.key});
+  final ChildLink link;
+  const ResetButton({super.key, required this.link});
 
+  /// Only a parent can reset: the Parent PIN first (checked by the server), then Reset.
   Future<void> _reset(BuildContext context) async {
-    final yes = await showDialog<bool>(
+    final pin = TextEditingController();
+    String? error;
+    var busy = false;
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
-          'Reset this phone?',
-          style: TextStyle(fontWeight: FontWeight.w900, color: navy),
-        ),
-        content: const Text(
-          'The lock stops and this phone forgets the connection, so you can try the setup again.',
-          style: TextStyle(fontSize: 15, color: grey, height: 1.35),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: red),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Reset'),
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: const Text(
+            'Parent PIN',
+            style: TextStyle(fontWeight: FontWeight.w900, color: navy),
           ),
-        ],
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Only a parent can reset this phone. The lock stops and the phone forgets the connection.',
+                style: TextStyle(fontSize: 14.5, color: grey, height: 1.35),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: pin,
+                autofocus: true,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 26, letterSpacing: 14, fontWeight: FontWeight.w900),
+                decoration: InputDecoration(counterText: '', errorText: error, hintText: '••••'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: red),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (pin.text.length != 4) return set(() => error = 'Type the 4 digits');
+                      set(() => busy = true);
+                      try {
+                        await Api.childVerifyPin(link.deviceToken, pin.text);
+                        if (c.mounted) Navigator.pop(c, true);
+                      } on ApiError catch (e) {
+                        set(() {
+                          busy = false;
+                          error = e.code == 'PIN_LOCKED'
+                              ? 'Too many tries. Wait a little.'
+                              : (e.code == 'PIN_WRONG' ? 'Wrong PIN' : e.friendly);
+                        });
+                      }
+                    },
+              child: const Text('Reset'),
+            ),
+          ],
+        ),
       ),
     );
-    if (yes != true) return;
+    if (ok != true) return;
     await Guard.stop();
     await ChildLink.clear();
     if (context.mounted) goTo(context, const WelcomeScreen());

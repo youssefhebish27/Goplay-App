@@ -13,10 +13,14 @@ import 'package:goplay_lock/goplay_lock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../guard.dart';
 import '../fun.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'child_screens.dart';
+import 'lock_screen.dart';
+import 'my_hero_screen.dart';
+import 'protect_screen.dart';
 
 const _amber = Color(0xFFFFC83D);
 const _mint = Color(0xFFE6F8EF);
@@ -210,7 +214,7 @@ class ChildReadyScreen extends StatefulWidget {
   State<ChildReadyScreen> createState() => _ChildReadyScreenState();
 }
 
-class _ChildReadyScreenState extends State<ChildReadyScreen> {
+class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBindingObserver {
   Map<String, dynamic> s = {};
   int tab = 0;
   StreamSubscription<Map<dynamic, dynamic>>? sub;
@@ -225,7 +229,8 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> {
   int get left => state == 'OPEN' ? (minutesLeft ?? math.max(0, allowed - used)) : 0;
   String get who => s['kidsCallMe'] as String? ?? l.kidsCallMe;
   String? get phone => s['parentPhone'] as String?;
-  String? get character => l.character ?? s['character'] as String?;
+  String? myHero; // just changed on C-08 (before the next policy sync)
+  String? get character => myHero ?? l.character ?? s['character'] as String?;
   String get first => l.childName.split(' ').first;
 
   @override
@@ -236,22 +241,43 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> {
       if (m['type'] == 'state' && mounted) setState(() => s = {...s, ...Map<String, dynamic>.from(m)});
     });
     again = Timer.periodic(const Duration(seconds: 20), (_) => _read());
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
     sub?.cancel();
     again?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> _read() async {
+    if (await _protectionLost()) return;
     try {
       final v = await GoplayLock.state();
       if (mounted) setState(() => s = v);
     } catch (_) {
       // the lock module is not running yet: keep the link's numbers
     }
+  }
+
+  /// A required permission was turned off (MIUI does this to Accessibility after an update):
+  /// tell the server (the parent gets "Protection is off") and go back to C-02 to turn it on again.
+  bool leaving = false;
+  Future<bool> _protectionLost() async {
+    if (leaving) return true;
+    final p = await Guard.permissions();
+    if (requiredPerms.every((r) => p[r.key] == true)) return false;
+    leaving = true;
+    unawaited(Guard.report(l.deviceToken, p));
+    if (mounted) goTo(context, ProtectScreen(l));
+    return true;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _read(); // back from Settings or another app
   }
 
   Future<void> _call() async {
@@ -275,7 +301,13 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) {
+    // Locked (by the parent, time's up, bedtime): GoPlay shows the lock screen too, nothing else to open.
+    if (s.isNotEmpty && state != 'OPEN') return const LockScreen(inApp: true);
+    return _open(context);
+  }
+
+  Widget _open(BuildContext context) => PopScope(
     canPop: tab == 0, // Back on My time → Hub
     onPopInvokedWithResult: (didPop, _) => didPop ? null : setState(() => tab = 0),
     child: Scaffold(
@@ -321,9 +353,24 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
       children: [
-        const Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Chip2('✓ Protected', color: green, background: greenBg, small: true),
+        Row(
+          children: [
+            const Chip2('✓ Protected', color: green, background: greenBg, small: true),
+            const Spacer(),
+            // C-08 My hero (the child's own settings)
+            Material(
+              color: Colors.white,
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: 'My hero',
+                icon: const Icon(Icons.settings_rounded, color: navy),
+                onPressed: () async {
+                  final k = await Navigator.of(context).push<String>(fadeRoute(MyHeroScreen(l, current: character)));
+                  if (k != null && mounted) setState(() => myHero = k);
+                },
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         PopIn(
@@ -451,7 +498,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> {
           ),
         ),
         const SizedBox(height: 26),
-        const Center(child: ResetButton()),
+        Center(child: ResetButton(link: l)),
       ],
     );
   }

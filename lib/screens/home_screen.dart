@@ -17,9 +17,9 @@ import '../fun.dart';
 import 'add_child_screen.dart';
 import 'child_detail_screen.dart';
 import 'parent_tabs.dart';
+import 'settings_screens.dart';
 import 'child_mode_screens.dart';
 import 'connect_screen.dart';
-import 'start_screens.dart';
 
 const _maxChildren = 5;
 
@@ -122,7 +122,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 0 => _home(),
                 1 => ReviewsTab(kids: [for (final k in kids ?? <_Kid>[]) k.child.name.split(' ').first]),
                 2 => const RewardsTab(),
-                _ => _Settings(me),
+                _ => SettingsTab(
+                  me: me,
+                  kids: [for (final k in kids ?? <_Kid>[]) (k.child, k.device)],
+                  onChanged: () => _load(quiet: true),
+                ),
               },
             ),
           ),
@@ -223,8 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 borderRadius: BorderRadius.circular(18),
                 child: IconButton(
                   padding: const EdgeInsets.all(12),
-                  onPressed: () =>
-                      toast(context, tr('Notifications come later.', 'الإشعارات جاية بعدين.'), info: true, above: 12),
+                  onPressed: () => Navigator.of(context).push(fadeRoute<void>(const NotificationsScreen())),
                   icon: const Icon(Icons.notifications_none_rounded, color: navy, size: 28),
                 ),
               ),
@@ -542,57 +545,3 @@ class _HomeSkeleton extends StatelessWidget {
 }
 
 /// P-31 Settings (small Part 1 version): the account and Log out.
-class _Settings extends StatelessWidget {
-  final Me? me;
-  const _Settings(this.me);
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-    children: [
-      Text(
-        tr('Settings', 'الإعدادات'),
-        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: navy),
-      ),
-      const SizedBox(height: 16),
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 26,
-              backgroundColor: const Color(0xFFE3F0FD),
-              child: Text(
-                (me?.name.isNotEmpty ?? false) ? me!.name[0].toUpperCase() : '?',
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: blue),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    me?.name ?? '',
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navy),
-                  ),
-                  Text(me?.email ?? '', style: const TextStyle(fontSize: 13.5, color: grey)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 20),
-      BigButton(
-        tr('Log out', 'تسجيل خروج'),
-        outlined: true,
-        onTap: () async {
-          await Api.logout();
-          if (context.mounted) goTo(context, const WelcomeScreen());
-        },
-      ),
-    ],
-  );
-}

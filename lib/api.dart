@@ -163,6 +163,54 @@ class ScreenTime {
   int get leftMin => (allowedMin - usedMin).clamp(0, allowedMin);
 }
 
+/// A quiet time: the phone is locked from [start] to [end] ("21:00"–"07:00") on [days] ("SUN"…).
+class Schedule {
+  String? id;
+  String name, icon, start, end;
+  List<String> days;
+  bool enabled;
+  Schedule({
+    this.id,
+    required this.name,
+    this.icon = '⏰',
+    required this.days,
+    required this.start,
+    required this.end,
+    this.enabled = true,
+  });
+  factory Schedule.fromJson(Map<String, dynamic> j) => Schedule(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    icon: j['icon'] as String? ?? '⏰',
+    days: [for (final d in j['days'] as List) d as String],
+    start: j['start'] as String,
+    end: j['end'] as String,
+    enabled: j['enabled'] as bool? ?? true,
+  );
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'icon': icon,
+    'days': days,
+    'start': start,
+    'end': end,
+    'enabled': enabled,
+  };
+}
+
+/// One line in the bell (P-20): PROTECTION_OFF, PROTECTION_ON, DEVICE_CONNECTED …
+class Notice {
+  final String id, type;
+  final Map<String, dynamic> data;
+  final DateTime at;
+  final bool read;
+  Notice.fromJson(Map<String, dynamic> j)
+    : id = j['id'] as String,
+      type = j['type'] as String,
+      data = (j['data'] as Map?)?.cast<String, dynamic>() ?? {},
+      at = DateTime.parse(j['createdAt'] as String).toLocal(),
+      read = j['readAt'] != null;
+}
+
 class Device {
   final String id, model;
   final String? androidVersion;
@@ -255,6 +303,34 @@ class Api {
 
   static Future<void> setPin(String pin) => _call('PATCH', '/parents/$parentId/pin', {'pin': pin});
 
+  /// PATCH /parents/{id}/pin with the old PIN (P-28 Change PIN)
+  static Future<void> changePin(String currentPin, String pin) =>
+      _call('PATCH', '/parents/$parentId/pin', {'pin': pin, 'currentPin': currentPin});
+
+  /// PATCH /parents/{id}/password (P-27). Other phones are logged out; this one keeps the new token.
+  static Future<void> changePassword(String current, String next) async {
+    final res = await _call('PATCH', '/parents/$parentId/password', {'currentPassword': current, 'newPassword': next});
+    token = res['data']['token'] as String;
+    await Store.set('token', token!);
+  }
+
+  /// PATCH /parents/{id} name (the email and phone stay as they are)
+  static Future<void> updateName(String name) => _call('PATCH', '/parents/$parentId', {'name': name});
+
+  /// DELETE /children/{id} — the child, the phone link, rules and schedules
+  static Future<void> deleteChild(String id) => _call('DELETE', '/children/$id');
+
+  /// DELETE /devices/{id} — disconnect the child's phone (P-30)
+  static Future<void> unpairDevice(String deviceId) => _call('DELETE', '/devices/$deviceId');
+
+  // ---- Notifications (P-20 bell) ----
+
+  static Future<List<Notice>> notifications() async => [
+    for (final n in (await _call('GET', '/notifications'))['data'] as List) Notice.fromJson(n as Map<String, dynamic>),
+  ];
+
+  static Future<void> markRead(String id) => _call('PATCH', '/notifications/$id/read');
+
   // ---- Interests and rewards (P-07, P-09) ----
 
   /// GET /categories → (key, emoji, English, Arabic)
@@ -277,6 +353,21 @@ class Api {
       _call('PATCH', '/rewards/$id', {'title': title, 'emoji': emoji, 'points': points});
 
   static Future<void> deleteReward(String id) => _call('DELETE', '/rewards/$id');
+
+  // ---- Schedules (P-17): Bedtime, School… ----
+
+  static Future<List<Schedule>> schedules(String childId) async => [
+    for (final x in (await _call('GET', '/children/$childId/schedules'))['data'] as List)
+      Schedule.fromJson(x as Map<String, dynamic>),
+  ];
+
+  static Future<void> addSchedule(String childId, Schedule s) =>
+      _call('POST', '/children/$childId/schedules', s.toJson());
+
+  static Future<void> updateSchedule(String childId, String id, Map<String, dynamic> changes) =>
+      _call('PATCH', '/children/$childId/schedules/$id', changes);
+
+  static Future<void> deleteSchedule(String childId, String id) => _call('DELETE', '/children/$childId/schedules/$id');
 
   // ---- Home: screen time, lock, add time (P-13, P-16, P-16b) ----
 
@@ -343,6 +434,10 @@ class Api {
   // ---- Child phone (C-01): join the parent with the 6-digit code ----
 
   /// PUT /child/character — the child picks his hero on his own phone (device token).
+  /// POST /child/verify-pin — the Parent PIN typed on the child's phone (before Reset)
+  static Future<void> childVerifyPin(String deviceToken, String pin) =>
+      _call('POST', '/child/verify-pin', {'pin': pin}, deviceToken);
+
   static Future<void> childPickHero(String deviceToken, String character) =>
       _call('PUT', '/child/character', {'character': character}, deviceToken);
 

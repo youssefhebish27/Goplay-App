@@ -111,36 +111,78 @@ class _List extends StatelessWidget {
   final List<(String, String, String)> rows;
   const _List(this.rows);
 
+  static const _tints = [Color(0xFFE3F0FD), Color(0xFFFFF3D6), Color(0xFFE6F7EC), Color(0xFFF1ECFF), Color(0xFFFFE9E6)];
+
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
     children: [
-      for (final (emoji, title, text) in rows)
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFF2F80ED), Color(0xFF7B6CF6)]),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          children: [
+            const Text('🛡️', style: TextStyle(fontSize: 40)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                tr(
+                  'Simple words, no small print. Your family comes first.',
+                  'كلام بسيط من غير حروف صغيرة. عيلتك أولًا.',
+                ),
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800, height: 1.35),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      for (final (i, (emoji, title, text)) in rows.indexed)
         Container(
           margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: const [BoxShadow(color: Color(0x0D0B1B3F), blurRadius: 12, offset: Offset(0, 4))],
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(emoji, style: const TextStyle(fontSize: 26)),
-              const SizedBox(width: 12),
+              Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: _tints[i % _tints.length], borderRadius: BorderRadius.circular(15)),
+                child: Text(emoji, style: const TextStyle(fontSize: 24)),
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy),
+                      style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: navy),
                     ),
                     const SizedBox(height: 4),
-                    Text(text, style: const TextStyle(fontSize: 14, color: grey, height: 1.35)),
+                    Text(text, style: const TextStyle(fontSize: 14.5, color: grey, height: 1.4)),
                   ],
                 ),
               ),
             ],
           ),
         ),
+      const SizedBox(height: 6),
+      Center(
+        child: Text(
+          tr('Questions? support@goplay.app', 'أسئلة؟ support@goplay.app'),
+          style: const TextStyle(color: grey, fontWeight: FontWeight.w700),
+        ),
+      ),
     ],
   );
 }

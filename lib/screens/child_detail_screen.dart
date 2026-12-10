@@ -15,6 +15,8 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'child_mode_screens.dart';
 import 'connect_screen.dart';
+import 'limits_screen.dart';
+import 'settings_screens.dart';
 
 /// "2h 10m" / "45m"
 String hm(int min) {
@@ -191,7 +193,24 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
         child: PhoneWidth(
           child: Column(
             children: [
-              TopBar(c.name, onBack: () => Navigator.of(context).pop()),
+              TopBar(
+                c.name,
+                onBack: () => Navigator.of(context).pop(),
+                end: IconButton(
+                  tooltip: tr('Manage $first', 'إدارة $first'),
+                  icon: const Icon(Icons.settings_outlined, color: navy, size: 26),
+                  onPressed: () async {
+                    final gone = await Navigator.of(context)
+                        .push<bool>(fadeRoute(ManageChildScreen(c, device: device)));
+                    if (!context.mounted) return;
+                    if (gone == true) {
+                      Navigator.of(context).pop(); // the child was removed → Home
+                    } else {
+                      _load();
+                    }
+                  },
+                ),
+              ),
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: _load,
@@ -245,7 +264,21 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                           background: const Color(0xFFF1ECFF),
                         ),
                       ],
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
+                      // the 3 stats come with missions and points (Part 2)
+                      PopIn(
+                        delay: 40,
+                        child: Row(
+                          children: [
+                            Expanded(child: _SoonStat('⭐', tr('points', 'نقطة'))),
+                            const SizedBox(width: 10),
+                            Expanded(child: _SoonStat('✅', tr('missions this week', 'مهمة الأسبوع ده'))),
+                            const SizedBox(width: 10),
+                            Expanded(child: _SoonStat('🔓', tr('min earned today', 'دقيقة كسبها النهارده'))),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       if (!loaded)
                         const Padding(
                           padding: EdgeInsets.all(30),
@@ -270,65 +303,133 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
+                        // Active mission (Part 2)
                         PopIn(
-                          delay: 140,
-                          child: d == null
-                              ? BigButton(
-                                  tr("Connect $first's phone", 'اربط تليفون $first'),
-                                  onTap: () => goTo(context, ConnectScreen(c, fromHome: true)),
-                                )
-                              : BigButton(
-                                  tr('Child Mode on this phone', 'وضع الطفل على التليفون ده'),
-                                  outlined: true,
-                                  onTap: () => goTo(
-                                    context,
-                                    childModeStart(
-                                      ChildModeKid(
-                                        childId: c.id,
-                                        name: c.name,
-                                        character: c.character,
-                                        callMe: widget.callMe,
+                          delay: 120,
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF6DB),
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: const Color(0xFFFFE29A), width: 1.5),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        tr('Active mission', 'المهمة الحالية'),
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
                                       ),
                                     ),
-                                  ),
+                                    const _Soon(),
+                                  ],
                                 ),
-                        ),
-                        if (d == null && childMode) ...[
-                          const SizedBox(height: 10),
-                          BigButton(
-                            tr('Child Mode on this phone', 'وضع الطفل على التليفون ده'),
-                            outlined: true,
-                            onTap: () => goTo(
-                              context,
-                              childModeStart(
-                                ChildModeKid(
-                                  childId: c.id,
-                                  name: c.name,
-                                  character: c.character,
-                                  callMe: widget.callMe,
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    const Text('🧱', style: TextStyle(fontSize: 30)),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        tr(
+                                          'Give $first fun real-life missions. Each one earns points and extra time.',
+                                          'إدّي $first مهام حلوة في الحقيقة. كل مهمة بتكسّبه نقط ووقت زيادة.',
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          color: amberText,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.3,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
+                        const SizedBox(height: 12),
+                        PopIn(
+                          delay: 160,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _HalfButton(
+                                  tr('Give a mission', 'إدّي مهمة'),
+                                  soon: true,
+                                  onTap: () => toast(
+                                    context,
+                                    tr('Missions come in the next update 🎯', 'المهام جاية في التحديث الجاي 🎯'),
+                                    info: true,
+                                    above: 16,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: d == null && !childMode
+                                    ? _HalfButton(
+                                        tr('Connect phone', 'اربط التليفون'),
+                                        filled: true,
+                                        onTap: () => goTo(context, ConnectScreen(c, fromHome: true)),
+                                      )
+                                    : _HalfButton(
+                                        tr('Child Mode', 'وضع الطفل'),
+                                        onTap: () => goTo(
+                                          context,
+                                          childModeStart(
+                                            ChildModeKid(
+                                              childId: c.id,
+                                              name: c.name,
+                                              character: c.character,
+                                              callMe: widget.callMe,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
                         const SizedBox(height: 12),
                         PopIn(
                           delay: 200,
+                          child: _RowCard(
+                            emoji: '📊',
+                            title: tr('Activity', 'النشاط'),
+                            sub: tr('Missions, rewards and points — one list', 'المهام والمكافآت والنقط في لستة واحدة'),
+                            badge: const _Soon(),
+                            onTap: () => toast(
+                              context,
+                              tr('Activity comes with missions and points.', 'النشاط جاي مع المهام والنقط.'),
+                              info: true,
+                              above: 16,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        PopIn(
+                          delay: 240,
                           child: _RowCard(
                             emoji: '⏳',
                             title: tr('Limits & schedules', 'الحدود والمواعيد'),
                             sub: t == null
                                 ? ''
-                                : t.schoolDayLimitMin == t.weekendLimitMin
-                                ? tr('${hm(t.schoolDayLimitMin)} every day', '${hm(t.schoolDayLimitMin)} كل يوم')
-                                : tr(
-                                    '${hm(t.schoolDayLimitMin)} school days · ${hm(t.weekendLimitMin)} weekend',
-                                    '${hm(t.schoolDayLimitMin)} أيام الدراسة · ${hm(t.weekendLimitMin)} الويك إند',
-                                  ),
-                            onTap: () async {
-                              if (t == null) return;
-                              if (await editLimits(context, c, t) && mounted) _load();
-                            },
+                                : [
+                                    t.schoolDayLimitMin == t.weekendLimitMin
+                                        ? tr('${hm(t.schoolDayLimitMin)} a day', '${hm(t.schoolDayLimitMin)} في اليوم')
+                                        : tr(
+                                            '${hm(t.schoolDayLimitMin)} school days',
+                                            '${hm(t.schoolDayLimitMin)} أيام الدراسة',
+                                          ),
+                                    ...t.schedules,
+                                  ].join(' · '),
+                            onTap: () =>
+                                Navigator.of(context).push(fadeRoute<void>(LimitsScreen(c))).then((_) => _load()),
                           ),
                         ),
                       ],
@@ -348,7 +449,8 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
 class _RowCard extends StatelessWidget {
   final String emoji, title, sub;
   final VoidCallback? onTap;
-  const _RowCard({required this.emoji, required this.title, required this.sub, this.onTap});
+  final Widget? badge;
+  const _RowCard({required this.emoji, required this.title, required this.sub, this.onTap, this.badge});
 
   @override
   Widget build(BuildContext context) => Pressable(
@@ -388,7 +490,10 @@ class _RowCard extends StatelessWidget {
               ],
             ),
           ),
-          if (onTap != null) const Icon(Icons.chevron_right_rounded, color: grey, size: 26),
+          if (badge != null)
+            badge!
+          else if (onTap != null)
+            const Icon(Icons.chevron_right_rounded, color: grey, size: 26),
         ],
       ),
     ),
@@ -612,17 +717,10 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> {
                                 emoji: '🌙',
                                 title: tr('Schedules', 'المواعيد'),
                                 sub: t.schedules.isEmpty
-                                    ? tr('Bedtime and School come next', 'النوم والمدرسة جايين قريب')
+                                    ? tr('None yet — add Bedtime', 'مفيش لسه — ضيف وقت النوم')
                                     : t.schedules.join(' · '),
-                                onTap: () => toast(
-                                  context,
-                                  tr(
-                                    'Bedtime and School schedules come in the next update.',
-                                    'مواعيد النوم والمدرسة جاية في التحديث الجاي.',
-                                  ),
-                                  info: true,
-                                  above: 16,
-                                ),
+                                onTap: () =>
+                                    Navigator.of(context).push(fadeRoute<void>(LimitsScreen(c))).then((_) => _load()),
                               ),
                             ),
                             const SizedBox(height: 18),
@@ -825,4 +923,78 @@ class _WeekChart extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The small purple "Coming soon" label on things that come with missions (Part 2).
+class _Soon extends StatelessWidget {
+  const _Soon();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(color: const Color(0xFFF1ECFF), borderRadius: BorderRadius.circular(10)),
+    child: Text(
+      tr('Coming soon', 'قريبًا'),
+      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF5B45D9)),
+    ),
+  );
+}
+
+/// One of the 3 stats (points · missions · minutes earned), waiting for missions.
+class _SoonStat extends StatelessWidget {
+  final String emoji, label;
+  const _SoonStat(this.emoji, this.label);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+    child: Column(
+      children: [
+        Text(
+          '$emoji —',
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          style: const TextStyle(fontSize: 11.5, color: grey, fontWeight: FontWeight.w700, height: 1.2),
+        ),
+        const SizedBox(height: 6),
+        const _Soon(),
+      ],
+    ),
+  );
+}
+
+/// Half-width button: Give a mission (soon) · Child Mode · Connect phone.
+class _HalfButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  final bool soon, filled;
+  const _HalfButton(this.label, {required this.onTap, this.soon = false, this.filled = false});
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    child: Container(
+      height: 54,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: soon ? const Color(0xFFE9EDF3) : (filled ? blue : Colors.white),
+        borderRadius: BorderRadius.circular(18),
+        border: soon || filled ? null : Border.all(color: line, width: 1.5),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 15.5,
+          fontWeight: FontWeight.w900,
+          color: soon ? grey : (filled ? Colors.white : navy),
+        ),
+      ),
+    ),
+  );
 }
