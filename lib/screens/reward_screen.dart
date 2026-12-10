@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'connect_screen.dart';
 import 'rules_screen.dart';
+import 'setup_exit.dart';
 
 /// One reward in the shop.
 class RewardItem {
@@ -92,14 +93,19 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
       busy: busy,
       onTap: busy ? null : _save,
     );
-    return CloseAppOnBack(
+    return SetupBack(
+      onBack: () => goTo(context, const RulesScreen()),
       child: Scaffold(
         body: SafeArea(
           child: PhoneWidth(
             maxWidth: wide ? 1000 : 560,
             child: Column(
               children: [
-                TopBar('Reward Shop', onBack: () => goTo(context, const RulesScreen())),
+                TopBar(
+                  'Reward Shop',
+                  onBack: () => goTo(context, const RulesScreen()),
+                  end: Setup.draft.fromHome ? CloseSquareButton(onTap: () => leaveSetup(context)) : null,
+                ),
                 const StepBar(3),
                 Expanded(
                   child: ListView(

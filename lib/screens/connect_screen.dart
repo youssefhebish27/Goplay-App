@@ -12,6 +12,7 @@ import '../store.dart';
 import 'child_mode_screens.dart';
 import 'home_screen.dart';
 import 'reward_screen.dart';
+import 'setup_exit.dart';
 
 // Copied from the parent pairing module (goplay-pairing-parent), now in English + Arabic.
 /// P-11 "Connect Ali" (Step 4 of 4): QR + 6 digits for the child phone.
@@ -20,7 +21,8 @@ import 'reward_screen.dart';
 /// "This phone" tab → P-12: Start Child Mode → C-04c (the child uses the parent's phone).
 class ConnectScreen extends StatefulWidget {
   final Child child;
-  const ConnectScreen(this.child, {super.key});
+  final bool fromHome; // opened with Connect on a Home card: back goes to Home
+  const ConnectScreen(this.child, {super.key, this.fromHome = false});
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -140,107 +142,118 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) {
     final c = code;
-    return CloseAppOnBack(
-      child: Scaffold(
-        body: SafeArea(
-          child: PhoneWidth(
-            child: Column(
-              children: [
-                TopBar(tr('Connect $name', 'اربط $name'), onBack: () => goTo(context, RewardShopScreen(widget.child))),
-                const StepBar(4),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                    child: Column(
-                      children: [
-                        _PhoneToggle(thisPhone: thisPhone, onChanged: (v) => setState(() => thisPhone = v)),
-                        const SizedBox(height: 18),
-                        if (thisPhone)
-                          ThisPhoneView(_kid)
-                        else if (c == null)
-                          SizedBox(
-                            height: 300,
-                            child: Center(
-                              child: error == null
-                                  ? const CircularProgressIndicator()
-                                  : Text(
-                                      error!,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 15, color: red),
-                                    ),
+    final back = widget.fromHome
+        ? () => goTo(context, const HomeScreen())
+        : () => goTo(context, RewardShopScreen(widget.child));
+    final body = Scaffold(
+      body: SafeArea(
+        child: PhoneWidth(
+          child: Column(
+            children: [
+              TopBar(
+                tr('Connect $name', 'اربط $name'),
+                onBack: back,
+                end: !widget.fromHome && Setup.draft.fromHome
+                    ? CloseSquareButton(onTap: () => leaveSetup(context))
+                    : null,
+              ),
+              const StepBar(4),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                  child: Column(
+                    children: [
+                      _PhoneToggle(thisPhone: thisPhone, onChanged: (v) => setState(() => thisPhone = v)),
+                      const SizedBox(height: 18),
+                      if (thisPhone)
+                        ThisPhoneView(_kid)
+                      else if (c == null)
+                        SizedBox(
+                          height: 300,
+                          child: Center(
+                            child: error == null
+                                ? const CircularProgressIndicator()
+                                : Text(
+                                    error!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 15, color: red),
+                                  ),
+                          ),
+                        )
+                      else ...[
+                        _QrCard(c.qr, faded: expired),
+                        const SizedBox(height: 14),
+                        if (!expired)
+                          Text(
+                            tr(
+                              "On $name's phone: open GoPlay → I'm a Child → scan, or type this code",
+                              'على موبايل $name: افتح GoPlay ← أنا طفل ← امسح الكود، أو اكتب الرقم ده',
                             ),
-                          )
-                        else ...[
-                          _QrCard(c.qr, faded: expired),
-                          const SizedBox(height: 14),
-                          if (!expired)
-                            Text(
-                              tr(
-                                "On $name's phone: open GoPlay → I'm a Child → scan, or type this code",
-                                'على موبايل $name: افتح GoPlay ← أنا طفل ← امسح الكود، أو اكتب الرقم ده',
-                              ),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 13.5, color: grey, height: 1.35),
-                            ),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13.5, color: grey, height: 1.35),
+                          ),
+                        const SizedBox(height: 10),
+                        _Digits(c.code, faded: expired),
+                        const SizedBox(height: 14),
+                        if (expired) ...[
+                          Chip2(
+                            tr('Code expired', 'الكود انتهى'),
+                            icon: Icons.schedule,
+                            color: red,
+                            background: Color(0xFFFDE3E3),
+                          ),
                           const SizedBox(height: 10),
-                          _Digits(c.code, faded: expired),
-                          const SizedBox(height: 14),
-                          if (expired) ...[
-                            Chip2(
-                              tr('Code expired', 'الكود انتهى'),
-                              icon: Icons.schedule,
-                              color: red,
-                              background: Color(0xFFFDE3E3),
+                          Text(
+                            tr(
+                              "Get a new code and try again on $name's phone.",
+                              'هات كود جديد وجرّب تاني على موبايل $name.',
                             ),
-                            const SizedBox(height: 10),
-                            Text(
-                              tr(
-                                "Get a new code and try again on $name's phone.",
-                                'هات كود جديد وجرّب تاني على موبايل $name.',
-                              ),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 13.5, color: grey),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13.5, color: grey),
+                          ),
+                        ] else ...[
+                          Chip2(
+                            tr('Expires in ${_mmss(left)}', 'ينتهي بعد ${_mmss(left)}'),
+                            icon: Icons.schedule,
+                            color: amberText,
+                            background: amberBg,
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            onPressed: _help,
+                            icon: const Icon(Icons.help, color: red, size: 18),
+                            label: Text(
+                              tr("How do I connect $name's phone?", 'أربط موبايل $name إزاي؟'),
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: blue),
                             ),
-                          ] else ...[
-                            Chip2(
-                              tr('Expires in ${_mmss(left)}', 'ينتهي بعد ${_mmss(left)}'),
-                              icon: Icons.schedule,
-                              color: amberText,
-                              background: amberBg,
-                            ),
-                            const SizedBox(height: 8),
-                            TextButton.icon(
-                              onPressed: _help,
-                              icon: const Icon(Icons.help, color: red, size: 18),
-                              label: Text(
-                                tr("How do I connect $name's phone?", 'أربط موبايل $name إزاي؟'),
-                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: blue),
-                              ),
-                            ),
-                          ],
+                          ),
                         ],
                       ],
-                    ),
+                    ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                  child: thisPhone
-                      ? YellowButton('Start Child Mode 🚀', onTap: _startChildMode)
-                      : BigButton(
-                          tr('Get a new code', 'كود جديد'),
-                          icon: Icons.refresh,
-                          outlined: !expired && error == null,
-                          busy: loading,
-                          onTap: _newCode,
-                        ),
-                ),
-              ],
-            ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                child: thisPhone
+                    ? YellowButton('Start Child Mode 🚀', onTap: _startChildMode)
+                    : BigButton(
+                        tr('Get a new code', 'كود جديد'),
+                        icon: Icons.refresh,
+                        outlined: !expired && error == null,
+                        busy: loading,
+                        onTap: _newCode,
+                      ),
+              ),
+            ],
           ),
         ),
       ),
     );
+    // From Home: Back goes Home · inside "Add a child": one step back (or close the app the first time)
+    return widget.fromHome
+        ? PopScope(canPop: false, onPopInvokedWithResult: (didPop, _) => didPop ? null : back(), child: body)
+        : SetupBack(onBack: back, child: body);
   }
 }
 

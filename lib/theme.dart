@@ -187,7 +187,8 @@ class BigButton extends StatelessWidget {
 class TopBar extends StatelessWidget {
   final String title;
   final VoidCallback? onBack;
-  const TopBar(this.title, {super.key, this.onBack});
+  final Widget? end; // e.g. the ✕ that leaves "Add a child"
+  const TopBar(this.title, {super.key, this.onBack, this.end});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -205,6 +206,7 @@ class TopBar extends StatelessWidget {
             title,
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: navy),
           ),
+          if (end != null) Align(alignment: AlignmentDirectional.centerEnd, child: end),
         ],
       ),
     ),

@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'add_child_screen.dart';
 import 'reward_screen.dart';
+import 'setup_exit.dart';
 
 String hours(int min) {
   final h = min ~/ 60, m = min % 60;
@@ -76,13 +77,18 @@ class _RulesScreenState extends State<RulesScreen> {
   @override
   Widget build(BuildContext context) {
     final name = d.name;
-    return CloseAppOnBack(
+    return SetupBack(
+      onBack: () => goTo(context, const AddChildScreen()),
       child: Scaffold(
         body: SafeArea(
           child: PhoneWidth(
             child: Column(
               children: [
-                TopBar(tr('Screen rules', 'قواعد الشاشة'), onBack: () => goTo(context, const AddChildScreen())),
+                TopBar(
+                  tr('Screen rules', 'قواعد الشاشة'),
+                  onBack: () => goTo(context, const AddChildScreen()),
+                  end: Setup.draft.fromHome ? CloseSquareButton(onTap: () => leaveSetup(context)) : null,
+                ),
                 const StepBar(2),
                 Expanded(
                   child: SingleChildScrollView(

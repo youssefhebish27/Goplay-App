@@ -97,41 +97,48 @@ class _HomeScreenState extends State<HomeScreen> {
       toast(context, tr('You can add up to 5 children.', 'تقدر تضيف لحد 5 أطفال.'), error: true, above: 12);
       return;
     }
-    Setup.draft = ChildDraft(); // a fresh form for the new child
+    // a fresh form for the new child; "they call you" is one name for all the children (saved on the parent)
+    Setup.draft = ChildDraft()
+      ..fromHome = true
+      ..kidsCallMe = me?.kidsCallMe;
     goTo(context, const AddChildScreen());
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(child: PhoneWidth(child: tab == 0 ? _home() : _Settings(me))),
-    floatingActionButton: tab == 0 && (kids?.isNotEmpty ?? false)
-        ? FloatingActionButton(
-            onPressed: _addChild,
-            backgroundColor: blue,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-            tooltip: tr('Add a child', 'ضيف طفل'),
-            child: const Icon(Icons.add, size: 30),
-          )
-        : null,
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: tab,
-      backgroundColor: Colors.white,
-      indicatorColor: const Color(0xFFE3F0FD),
-      height: 68,
-      onDestinationSelected: (i) => setState(() => tab = i),
-      destinations: [
-        NavigationDestination(
-          icon: const Icon(Icons.home_outlined),
-          selectedIcon: const Icon(Icons.home_rounded, color: blue),
-          label: tr('Home', 'الرئيسية'),
-        ),
-        NavigationDestination(
-          icon: const Icon(Icons.settings_outlined),
-          selectedIcon: const Icon(Icons.settings, color: blue),
-          label: tr('Settings', 'الإعدادات'),
-        ),
-      ],
+  Widget build(BuildContext context) => PopScope(
+    canPop: tab == 0, // Back on Settings → the Home tab; on Home → leave the app
+    onPopInvokedWithResult: (didPop, _) => didPop ? null : setState(() => tab = 0),
+    child: Scaffold(
+      body: SafeArea(child: PhoneWidth(child: tab == 0 ? _home() : _Settings(me))),
+      floatingActionButton: tab == 0 && (kids?.isNotEmpty ?? false)
+          ? FloatingActionButton(
+              onPressed: _addChild,
+              backgroundColor: blue,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+              tooltip: tr('Add a child', 'ضيف طفل'),
+              child: const Icon(Icons.add, size: 30),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFE3F0FD),
+        height: 68,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home_rounded, color: blue),
+            label: tr('Home', 'الرئيسية'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings, color: blue),
+            label: tr('Settings', 'الإعدادات'),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -341,7 +348,7 @@ class _ChildCardState extends State<_ChildCard> {
       status = tr('📵 No phone connected', '📵 مفيش تليفون متربط');
       statusColor = grey;
       sub = tr("Connect $first's phone to start", 'اربط تليفون $first عشان تبدأ');
-      button = (tr('Connect', 'اربط'), () => goTo(context, ConnectScreen(c)), true);
+      button = (tr('Connect', 'اربط'), () => goTo(context, ConnectScreen(c, fromHome: true)), true);
     } else if (protectionOff) {
       status = tr('⚠️ Protection is off', '⚠️ الحماية مقفولة');
       statusColor = red;

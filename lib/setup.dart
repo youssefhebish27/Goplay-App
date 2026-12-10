@@ -60,6 +60,7 @@ List<String> get callNames => Lang.ar ? ['ماما', 'بابا', 'مامي', 'ب
 /// The first child while the parent sets him up (kept when going back from P-08 to P-07).
 class ChildDraft {
   String? childId; // set once the child is saved on the server
+  bool fromHome = false; // opened with + on Home: ✕ and Back lead to Home (setup_exit.dart)
   String name = ''; // the child picks the character himself (hero_screen.dart)
   String? ageGroup;
   final Set<String> interests = {};

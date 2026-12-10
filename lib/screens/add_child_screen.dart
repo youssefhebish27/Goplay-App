@@ -7,6 +7,7 @@ import '../setup.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'rules_screen.dart';
+import 'setup_exit.dart';
 
 final _nameRx = RegExp(r'^[\p{L} ]+$', unicode: true); // letters (Arabic or English) and spaces
 
@@ -88,19 +89,26 @@ class _AddChildScreenState extends State<AddChildScreen> {
   Widget build(BuildContext context) {
     final childName = name.text.trim().isEmpty ? tr('Your child', 'طفلك') : name.text.trim();
     final custom = d.kidsCallMe != null && !callNames.contains(d.kidsCallMe);
-    return CloseAppOnBack(
+    return SetupBack(
+      onBack: () => leaveSetup(context),
       child: Scaffold(
         body: SafeArea(
           child: PhoneWidth(
             child: Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                  child: Text(
-                    tr('Add your child', 'ضيف طفلك'),
-                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: navy),
-                  ),
-                ),
+                d.fromHome
+                    ? TopBar(
+                        tr('Add a child', 'ضيف طفل'),
+                        onBack: () => leaveSetup(context),
+                        end: CloseSquareButton(onTap: () => leaveSetup(context)),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                        child: Text(
+                          tr('Add your child', 'ضيف طفلك'),
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: navy),
+                        ),
+                      ),
                 const StepBar(1),
                 Expanded(
                   child: SingleChildScrollView(
@@ -195,7 +203,10 @@ class _AddChildScreenState extends State<AddChildScreen> {
                         ),
                         if (errors['interests'] != null) ErrorLine(errors['interests']!),
                         _label(
-                          tr('$childName calls you', '$childName بيندهلك'),
+                          // one name for all the children (it is saved on the parent's account)
+                          d.fromHome
+                              ? tr('Your children call you', 'أطفالك بيندهولك')
+                              : tr('$childName calls you', '$childName بيندهلك'),
                           side: tr(
                             'they see "Call ${d.kidsCallMe ?? callNames.first}"',
                             'هيشوف "كلّم ${d.kidsCallMe ?? callNames.first}"',
