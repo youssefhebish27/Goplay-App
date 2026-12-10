@@ -122,7 +122,7 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
                           crossAxisCount: wide ? 3 : 2,
                           mainAxisSpacing: 12,
                           crossAxisSpacing: 12,
-                          mainAxisExtent: 148, // the same card height on phone and tablet
+                          mainAxisExtent: 160, // the same card height on phone and tablet (room for a 2-line name)
                         ),
                         children: [
                           for (final r in rewards)
@@ -214,9 +214,9 @@ class _RewardTile extends StatelessWidget {
               const Spacer(),
               Text(
                 r.name,
-                maxLines: 1,
+                maxLines: 2, // "Pick dinner tonight" fits on two lines instead of being cut
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navy),
+                style: const TextStyle(fontSize: 14.5, height: 1.15, fontWeight: FontWeight.w800, color: navy),
               ),
               const SizedBox(height: 4),
               Row(

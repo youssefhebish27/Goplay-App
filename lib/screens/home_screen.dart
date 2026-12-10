@@ -405,13 +405,22 @@ class _ChildCardState extends State<_ChildCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      c.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
+                    // name and button on one line, the status under both (it gets the full width)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            c.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _CardButton(button.$1, onTap: busy ? null : button.$2, filled: button.$3, busy: busy),
+                      ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
                       status,
                       style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: statusColor),
@@ -419,8 +428,6 @@ class _ChildCardState extends State<_ChildCard> {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              _CardButton(button.$1, onTap: busy ? null : button.$2, filled: button.$3, busy: busy),
             ],
           ),
           if (showUsage) ...[
