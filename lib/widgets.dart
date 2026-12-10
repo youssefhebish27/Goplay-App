@@ -391,14 +391,14 @@ class HeroFace extends StatelessWidget {
   final String? mood;
   const HeroFace(this.character, {super.key, required this.size, this.glow, this.mood});
 
-  /// The pose pictures that are in the app (`assets/characters/poses/HERO_POSE.png`), read once at start.
+  /// The pose pictures that are in the app (`assets/characters/poses/HERO_POSE.webp`), read once at start.
   static Set<String> poses = {};
   static Future<void> loadPoses() async {
     try {
       final all = (await AssetManifest.loadFromAssetBundle(rootBundle)).listAssets();
       poses = {
         for (final a in all)
-          if (a.startsWith('assets/characters/poses/') && a.endsWith('.png')) a,
+          if (a.startsWith('assets/characters/poses/') && a.endsWith('.webp')) a,
       };
     } catch (_) {
       // no manifest (tests): portraits only
@@ -408,7 +408,7 @@ class HeroFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = mood;
-    final pose = 'assets/characters/poses/${character}_$m.png';
+    final pose = 'assets/characters/poses/${character}_$m.webp';
     // a real picture of the hero in this pose (sleeping, drawing…) wins over the badge
     if (m != null && character != null && poses.contains(pose)) return _picture(context, pose);
     final face = _face(context);

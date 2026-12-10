@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goplay_test/screens/lock_screen.dart';
 import 'package:goplay_test/theme.dart';
+import 'package:goplay_test/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> _fonts() async {
@@ -38,7 +39,10 @@ void main() {
     'timeup': {'state': 'TIME_UP'},
   };
 
-  setUpAll(_fonts);
+  setUpAll(() async {
+    await _fonts();
+    await HeroFace.loadPoses(); // the real pose pictures (sleep, break, star)
+  });
 
   for (final st in states.entries) {
     for (final sz in sizes.entries) {
@@ -74,7 +78,15 @@ void main() {
             await precacheImage((e.widget as Image).image, e);
           }
         });
-        await t.pump(const Duration(milliseconds: 600));
+        for (var i = 0; i < 10; i++) {
+          await t.pump(const Duration(milliseconds: 100)); // frame by frame: the night colours fade in
+        }
+        await t.runAsync(() async {
+          for (final e in find.byType(Image).evaluate()) {
+            await precacheImage((e.widget as Image).image, e); // the hero picture shown after the state arrived
+          }
+        });
+        await t.pump(const Duration(milliseconds: 100));
         expect(t.takeException(), isNull);
         await t.runAsync(() async {
           final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;

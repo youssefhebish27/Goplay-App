@@ -52,6 +52,7 @@ class _HeroPickScreenState extends State<HeroPickScreen> {
     try {
       await widget.save(current);
       HapticFeedback.mediumImpact();
+      if (!mounted) return;
       setState(() => picked = true);
       await Future<void>.delayed(const Duration(milliseconds: 2300)); // time to enjoy the confetti
       if (mounted) goTo(context, widget.next(current));

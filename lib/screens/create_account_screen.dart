@@ -99,6 +99,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           await Api.register(name.text.trim(), mail, password.text);
         } on ApiError catch (e) {
           if (e.status == 409) {
+            if (!mounted) return;
             setState(
               () => errors = {
                 'email': tr(
