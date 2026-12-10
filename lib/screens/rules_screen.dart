@@ -37,7 +37,7 @@ class _RulesScreenState extends State<RulesScreen> {
       await Api.saveRules(child.id, d.schoolDayMin, d.weekendDifferent ? d.weekendMin : d.schoolDayMin);
       if (mounted) goTo(context, RewardShopScreen(child));
     } on ApiError catch (e) {
-      if (mounted) toast(context, e.friendly);
+      if (mounted) toast(context, e.friendly, error: true);
     } finally {
       if (mounted) setState(() => busy = false);
     }

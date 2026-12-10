@@ -3,7 +3,7 @@
     <application
         android:label="GoPlay Test"
         android:usesCleartextTraffic="true"
-        android:name="${applicationName}"
+        android:name=".GoPlayApp"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

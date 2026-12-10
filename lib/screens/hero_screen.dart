@@ -55,7 +55,7 @@ class _HeroPickScreenState extends State<HeroPickScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 1600));
       if (mounted) goTo(context, widget.next(current));
     } on ApiError catch (e) {
-      if (mounted) toast(context, e.friendly);
+      if (mounted) toast(context, e.friendly, error: true);
     } finally {
       if (mounted) setState(() => busy = false);
     }

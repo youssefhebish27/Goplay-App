@@ -94,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _addChild() {
     if ((kids?.length ?? 0) >= _maxChildren) {
-      toast(context, tr('You can add up to 5 children.', 'تقدر تضيف لحد 5 أطفال.'));
+      toast(context, tr('You can add up to 5 children.', 'تقدر تضيف لحد 5 أطفال.'), error: true, above: 12);
       return;
     }
     Setup.draft = ChildDraft(); // a fresh form for the new child
@@ -185,7 +185,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 borderRadius: BorderRadius.circular(18),
                 child: IconButton(
                   padding: const EdgeInsets.all(12),
-                  onPressed: () => toast(context, tr('Notifications come later.', 'الإشعارات جاية بعدين.')),
+                  onPressed: () =>
+                      toast(context, tr('Notifications come later.', 'الإشعارات جاية بعدين.'), info: true, above: 12),
                   icon: const Icon(Icons.notifications_none_rounded, color: navy, size: 28),
                 ),
               ),
@@ -229,10 +230,10 @@ class _ChildCardState extends State<_ChildCard> {
     try {
       await action();
       HapticFeedback.lightImpact();
-      if (mounted) toast(context, done);
+      if (mounted) toast(context, done, above: 12);
       widget.changed();
     } on ApiError catch (e) {
-      if (mounted) toast(context, e.friendly);
+      if (mounted) toast(context, e.friendly, error: true, above: 12);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -353,6 +354,8 @@ class _ChildCardState extends State<_ChildCard> {
             "Open GoPlay on $first's phone and turn on what it asks for.",
             'افتح GoPlay على تليفون $first وشغّل اللي بيطلبه.',
           ),
+          info: true,
+          above: 12,
         ),
         false,
       );
@@ -362,7 +365,9 @@ class _ChildCardState extends State<_ChildCard> {
       statusColor = red;
       final at = until == null ? null : TimeOfDay.fromDateTime(until).format(context);
       sub = at == null ? tr('Until you unlock it', 'لحد ما تفتحه') : tr('Until $at', 'لحد $at');
-      if (t.delivered) sub = '$sub · ✓ ${tr("$first's phone got it", 'وصل لتليفون $first')}';
+      sub = t.delivered
+          ? '$sub · ✓ ${tr("$first's phone got it", 'وصل لتليفون $first')}'
+          : '$sub · ⏳ ${tr("sending to $first's phone…", 'بيتبعت لتليفون $first…')}';
       button = (
         tr('Unlock', 'افتح'),
         () => _run(() => Api.unlock(c.id), tr("$first's phone is open", 'تليفون $first اتفتح')),

@@ -236,21 +236,47 @@ class Chip2 extends StatelessWidget {
   );
 }
 
-void toast(BuildContext context, String text) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(
-    SnackBar(
-      content: Text(text, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
-      behavior: SnackBarBehavior.floating,
-      // above the one or two big buttons at the bottom, so it never covers them
-      margin: EdgeInsets.fromLTRB(
-        math.max(16, (MediaQuery.sizeOf(context).width - 420) / 2),
-        0,
-        math.max(16, (MediaQuery.sizeOf(context).width - 420) / 2),
-        152,
+/// A short message: a white card with a green ✓ (a red ! when [error], a blue i when [info]) and the text.
+/// [above] = space under it: 152 keeps it above the big buttons at the bottom of most screens;
+/// screens with a bottom bar (Home) pass a small number so it sits just above the bar.
+void toast(BuildContext context, String text, {bool error = false, bool info = false, double above = 152}) {
+  final side = math.max(16.0, (MediaQuery.sizeOf(context).width - 440) / 2);
+  final color = error ? red : (info ? blue : green);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(side, 0, side, above),
+        padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+        backgroundColor: Colors.white,
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: color.withValues(alpha: 0.25), width: 1.2),
+        ),
+        duration: Duration(milliseconds: error || info ? 3200 : 2200),
+        content: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
+              child: Icon(
+                error ? Icons.priority_high_rounded : (info ? Icons.info_outline_rounded : Icons.check_rounded),
+                color: color,
+                size: 19,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navy, height: 1.3),
+              ),
+            ),
+          ],
+        ),
       ),
-      backgroundColor: navy,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      duration: const Duration(seconds: 2),
-    ),
-  );
+    );
+}

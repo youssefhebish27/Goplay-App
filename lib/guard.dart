@@ -9,7 +9,7 @@ import 'api.dart';
 
 class Guard {
   /// After POST /child/connect: save the session, start the guard and give it the first policy.
-  /// From then on the Kotlin PolicySync asks GET /child/policy every few seconds.
+  /// From then on the Kotlin PolicySync (android/.../PolicySync.kt, started by GoPlayApp) asks GET /child/policy every few seconds.
   static Future<void> start(String deviceToken, Map<String, dynamic>? policy) async {
     await GoplayLock.start(deviceToken: deviceToken, apiUrl: apiUrl);
     if (policy != null) await GoplayLock.savePolicy(jsonEncode(policy));

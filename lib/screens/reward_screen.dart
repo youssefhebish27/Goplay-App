@@ -62,7 +62,7 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
       removed.clear();
       if (mounted) goTo(context, ConnectScreen(widget.child));
     } on ApiError catch (e) {
-      if (mounted) toast(context, e.friendly);
+      if (mounted) toast(context, e.friendly, error: true);
     } finally {
       if (mounted) setState(() => busy = false);
     }

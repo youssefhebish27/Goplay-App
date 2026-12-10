@@ -101,7 +101,7 @@ class _CreatePinScreenState extends State<CreatePinScreen> {
       } else if (e.code == 'PIN_EXISTS') {
         goTo(context, const PinReadyScreen()); // already saved (e.g. the answer was lost on the way)
       } else {
-        toast(context, e.friendly);
+        toast(context, e.friendly, error: true);
         setState(() {
           busy = false;
           pin = '';

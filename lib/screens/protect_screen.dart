@@ -102,7 +102,7 @@ const perms = [
     'Time warnings',
     'Notifications',
     Color(0xFFFFF5DC),
-    required: false,
+    required: true, // all 6 must be on to finish setup
     sheetTitle: 'Turn on "Time warnings"',
     androidName: 'Android calls it Notifications',
     steps: ['Tap Open settings.', 'Switch notifications On.', 'Come back here.'],
@@ -113,7 +113,7 @@ const perms = [
     'Stop GoPlay being removed',
     'Device admin',
     Color(0xFFFFF1DC),
-    required: false,
+    required: true, // all 6 must be on to finish setup
     sheetTitle: 'Turn on "Stop GoPlay being removed"',
     androidName: 'Android calls it Device admin',
     steps: ['Tap Open settings.', 'Read the page and tap Activate.', 'Come back here.'],
@@ -268,12 +268,14 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                       ),
                       const SizedBox(height: 4),
                       for (final p in requiredPerms) _row(p),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'RECOMMENDED',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: grey, letterSpacing: .5),
-                      ),
-                      for (final p in perms.where((p) => !p.required)) _row(p),
+                      if (perms.any((p) => !p.required)) ...[
+                        const SizedBox(height: 14),
+                        const Text(
+                          'RECOMMENDED',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: grey, letterSpacing: .5),
+                        ),
+                        for (final p in perms.where((p) => !p.required)) _row(p),
+                      ],
                     ],
                   ),
                 ),
