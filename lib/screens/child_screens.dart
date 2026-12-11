@@ -60,11 +60,32 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
 
   String get code => codeCtl.text;
 
+  int retries = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     focus.addListener(() => setState(() {}));
+    // The camera can fail to start when this screen opens by itself (the parent removed this phone while
+    // GoPlay was in the background, or the phone was still busy): try again by itself, twice.
+    camera.addListener(() {
+      final e = camera.value.error;
+      if (e == null || done || retries >= 2 || e.errorCode == MobileScannerErrorCode.permissionDenied) return;
+      retries++;
+      Future<void>.delayed(const Duration(milliseconds: 1200), _restartCamera);
+    });
+  }
+
+  Future<void> _restartCamera() async {
+    if (!mounted || done) return;
+    try {
+      await camera.stop();
+      await camera.start();
+    } catch (_) {
+      // still not working: the message stays, with "Try again" and typing the code
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -80,7 +101,8 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed && camera.value.error != null && !done) {
-      camera.start().catchError((_) {}).whenComplete(() => mounted ? setState(() {}) : null);
+      retries = 0;
+      unawaited(_restartCamera());
     }
   }
 
@@ -250,7 +272,22 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
               ],
             )
           else
-            const Text('Type the code instead.', style: TextStyle(fontSize: 15, color: grey)),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                const Text('Type the code instead, or ', style: TextStyle(fontSize: 15, color: grey)),
+                GestureDetector(
+                  onTap: () {
+                    retries = 0;
+                    _restartCamera();
+                  },
+                  child: const Text(
+                    'try again',
+                    style: TextStyle(fontSize: 15, color: blue, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );

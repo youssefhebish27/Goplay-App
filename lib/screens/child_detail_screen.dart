@@ -772,19 +772,7 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
                                 },
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            PopIn(
-                              delay: 170,
-                              child: _RowCard(
-                                emoji: '🌙',
-                                title: tr('Schedules', 'المواعيد'),
-                                sub: t.schedules.isEmpty
-                                    ? tr('None yet — add Bedtime', 'مفيش لسه — ضيف وقت النوم')
-                                    : t.schedules.join(' · '),
-                                onTap: () =>
-                                    Navigator.of(context).push(fadeRoute<void>(LimitsScreen(c))).then((_) => _load()),
-                              ),
-                            ),
+                            // Schedules live in "Limits & schedules" on the child's page: this page is about time used
                             const SizedBox(height: 18),
                             if (week != null) ...[
                               PopIn(delay: 220, child: _topApps(week!)),

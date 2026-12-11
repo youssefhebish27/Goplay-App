@@ -11,8 +11,10 @@ import '../live.dart';
 import '../google_auth.dart';
 import '../fun.dart';
 import '../lang.dart';
+import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'forgot_pin_screen.dart';
 import 'pin_screens.dart';
 import 'start_screens.dart';
 import 'terms_screen.dart';
@@ -136,6 +138,12 @@ class SettingsTab extends StatelessWidget {
         ]),
         _Group('', [
           _Row(
+            emoji: '🔄',
+            title: tr('Start over', 'ابدأ من الأول'),
+            sub: tr('Log out and see the welcome screens again', 'اخرج من الحساب وشوف شاشات البداية تاني'),
+            onTap: () => _startOver(context),
+          ),
+          _Row(
             icon: 'assets/icons/ic_door.png',
             title: tr('Log out', 'تسجيل خروج'),
             color: red,
@@ -156,6 +164,40 @@ class SettingsTab extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Settings → Start over: logs out and the app opens like the first time (language, then the intro).
+/// The account and the children stay on the server; log in again to get them back.
+Future<void> _startOver(BuildContext context) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('Start over?', 'تبدأ من الأول؟')),
+      content: Text(
+        tr(
+          "You'll be logged out and the app opens like new. Your account and children are kept: log in again to see them.",
+          'هتخرج من الحساب والأبلكيشن هيفتح كأنه جديد. حسابك وأطفالك محفوظين: ادخل تاني وهتلاقيهم.',
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel', 'إلغاء'))),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(
+            tr('Start over', 'ابدأ من الأول'),
+            style: const TextStyle(color: red, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  await Api.logout();
+  await GoogleAuth.signOut();
+  for (final k in ['onboarded', 'lang', 'childModeNow']) {
+    await Store.remove(k);
+  }
+  if (context.mounted) goTo(context, const LanguageScreen());
 }
 
 class _Group extends StatelessWidget {
@@ -314,16 +356,31 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> {
   late final name = TextEditingController(text: widget.me.name);
-  String? error;
+  late final phone = TextEditingController(text: widget.me.phone ?? '');
+  String? error, phoneError;
   bool busy = false;
+
+  /// Egyptian mobile: 11 digits, 010 / 011 / 012 / 015 (the same rule as the server).
+  static final _egypt = RegExp(r'^01[0125]\d{8}$');
 
   Future<void> _save() async {
     final n = name.text.trim();
-    if (n.length < 2) return setState(() => error = tr('At least 2 letters', 'حرفين على الأقل'));
-    if (n == widget.me.name) return Navigator.of(context).pop(false);
+    final p = phone.text.replaceAll(RegExp(r'[\s-]'), '');
+    setState(() {
+      error = n.length < 2 ? tr('At least 2 letters', 'حرفين على الأقل') : null;
+      phoneError = p.isEmpty && widget.me.phone == null
+          ? null
+          : !_egypt.hasMatch(p)
+          ? tr('Use an Egyptian mobile like 01012345678', 'اكتب رقم موبايل مصري زي 01012345678')
+          : null;
+    });
+    if (error != null || phoneError != null) return;
+    final nameChanged = n != widget.me.name, phoneChanged = p.isNotEmpty && p != widget.me.phone;
+    if (!nameChanged && !phoneChanged) return Navigator.of(context).pop(false);
     setState(() => busy = true);
     try {
-      await Api.updateName(n);
+      if (nameChanged) await Api.updateName(n);
+      if (phoneChanged) await Api.updateMe(phone: p);
       if (!mounted) return;
       toast(context, tr('Saved ✓', 'اتحفظ ✓'), above: 16);
       Navigator.of(context).pop(true);
@@ -331,7 +388,13 @@ class _AccountScreenState extends State<AccountScreen> {
       if (mounted) {
         setState(() {
           busy = false;
-          error = e.friendly;
+          if (e.code == 'PHONE_EXISTS' || e.code == 'VALIDATION_ERROR') {
+            phoneError = e.code == 'PHONE_EXISTS'
+                ? tr('Another account already uses this number', 'الرقم ده مستخدم في حساب تاني')
+                : e.friendly;
+          } else {
+            error = e.friendly;
+          }
         });
       }
     }
@@ -369,9 +432,15 @@ class _AccountScreenState extends State<AccountScreen> {
       ),
       const SizedBox(height: 14),
       TextField(
-        controller: TextEditingController(text: me.phone ?? '—'),
-        enabled: false,
-        decoration: _field(tr('Phone', 'رقم التليفون'), locked: true),
+        controller: phone,
+        keyboardType: TextInputType.phone,
+        maxLength: 11,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        onChanged: (_) => phoneError == null ? null : setState(() => phoneError = null),
+        decoration: _field(
+          tr('Your phone number', 'رقم تليفونك'),
+          error: phoneError,
+        ).copyWith(counterText: '', hintText: '01012345678'),
       ),
       const SizedBox(height: 12),
       Container(
@@ -385,8 +454,8 @@ class _AccountScreenState extends State<AccountScreen> {
             Expanded(
               child: Text(
                 tr(
-                  "Your children's phones call this number (Call ${me.kidsCallMe ?? 'Mum'}). The email and phone can't be changed.",
-                  'تليفونات أطفالك بتتصل بالرقم ده (كلّم ${me.kidsCallMe ?? 'ماما'}). الإيميل ورقم التليفون مينفعش يتغيّروا.',
+                  "Your children's phones call this number with the Call ${me.kidsCallMe ?? 'Mum'} button, even when locked. The email can't be changed.",
+                  'تليفونات أطفالك بتتصل بالرقم ده من زرار كلّم ${me.kidsCallMe ?? 'ماما'}، حتى وهي مقفولة. الإيميل مينفعش يتغيّر.',
                 ),
                 style: const TextStyle(fontSize: 13.5, color: navy, height: 1.35, fontWeight: FontWeight.w600),
               ),
@@ -617,6 +686,19 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
             busy
                 ? const Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator())
                 : PinPad(onDigit: _digit, onDelete: _delete),
+            if (step == 0)
+              TextButton(
+                onPressed: () async {
+                  final ok = await Navigator.of(context).push<bool>(fadeRoute(const ForgotPinScreen()));
+                  if (ok != true || !context.mounted) return;
+                  toast(context, tr('New PIN saved ✓', 'الـ PIN الجديد اتحفظ ✓'), above: 16);
+                  Navigator.of(context).pop();
+                },
+                child: Text(
+                  tr('Forgot your PIN?', 'نسيت الـ PIN؟'),
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: blue),
+                ),
+              ),
             const SizedBox(height: 18),
           ],
         ),

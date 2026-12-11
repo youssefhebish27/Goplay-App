@@ -119,6 +119,7 @@ class Me {
   final String id, name, email;
   final String? phone, kidsCallMe;
   final bool hasPin;
+  final bool hasPassword; // false = the account logs in with Google only
   final String step; // PIN · CHILD · RULES · CONNECT · DONE
   final String? setupChildId;
   Me.fromJson(Map<String, dynamic> j)
@@ -128,6 +129,7 @@ class Me {
       phone = j['phone'] as String?,
       kidsCallMe = j['kidsCallMe'] as String?,
       hasPin = j['hasPin'] == true,
+      hasPassword = j['hasPassword'] != false,
       step = j['setup']['step'] as String,
       setupChildId = j['setup']['childId'] as String?;
 }
@@ -351,6 +353,13 @@ class Api {
   // ---- Parent PIN (P-06c) ----
 
   static Future<void> setPin(String pin) => _call('PATCH', '/parents/$parentId/pin', {'pin': pin});
+
+  /// POST /parents/{id}/pin/reset — Forgot PIN: the new PIN with the account password, or a Google ID token.
+  static Future<void> resetPin(String pin, {String? password, String? googleIdToken}) => _call(
+    'POST',
+    '/parents/$parentId/pin/reset',
+    {'pin': pin, 'password': ?password, 'googleIdToken': ?googleIdToken},
+  );
 
   /// PATCH /parents/{id}/pin with the old PIN (P-28 Change PIN)
   static Future<void> changePin(String currentPin, String pin) =>

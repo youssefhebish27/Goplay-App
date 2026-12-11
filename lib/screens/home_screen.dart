@@ -271,6 +271,48 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
             ],
           ),
           const SizedBox(height: 18),
+          // no phone number yet (Google sign-up doesn't ask for it): the kids' Call button needs it
+          if (me!.phone == null && kids!.isNotEmpty) ...[
+            Pressable(
+              onTap: () =>
+                  Navigator.of(context).push(fadeRoute<bool>(AccountScreen(me!))).then((_) => _load(quiet: true)),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3D6),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0x55E0A100)),
+                ),
+                child: Row(
+                  children: [
+                    const Text('📞', style: TextStyle(fontSize: 26)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Add your phone number',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
+                          ),
+                          Text(
+                            'So your kids can call you from a locked phone.',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: navy.withValues(alpha: 0.75),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: navy),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           if (kids!.isEmpty) _NoChildren(onAdd: _addChild),
           for (final (i, k) in kids!.indexed)
             PopIn(

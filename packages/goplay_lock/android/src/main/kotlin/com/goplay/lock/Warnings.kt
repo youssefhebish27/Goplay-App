@@ -43,35 +43,40 @@ object Warnings {
 
         // 1. the daily time is almost used up
         if (state is LockState.Open && state.minutesLeft in 1..5) {
-            val at = if (state.minutesLeft <= 1) 1 else 5
+            val left = state.minutesLeft
+            val at = if (left <= 1) 1 else 5
             val allowed = p.todayLimitMin + p.earnedMin + p.bonusMin
             val key = "time_${allowed}_$at"
             if (!sp.getBoolean(key, false)) {
                 sp.edit().putBoolean(key, true).apply()
-                val rests = now.plusMinutes(state.minutesLeft.toLong()).format(HM)
-                show(c, if (at == 1) "1 minute left!" else "5 minutes left!",
-                    "Finish what you're doing. Your phone rests at $rests.", "⏳")
+                val rests = now.plusMinutes(left.toLong()).format(HM)
+                show(c, "${mins(left)} left!", "Finish what you're doing. Your phone rests at $rests.", "⏳")
             }
         }
 
         // 2. a schedule (Bedtime, School) starts soon
         if (state is LockState.Open) for (s in p.schedules) {
             if (s.pausedToday || now.dayOfWeek.name.take(3) !in s.days) continue
-            val start = now.with(s.start)
-            val min = java.time.Duration.between(now, start).toMinutes() + 1 // 4m10s → "5 minutes"
-            if (!start.isAfter(now) || min > 5) continue
+            val start = now.with(s.start).withSecond(0).withNano(0)
+            if (!start.isAfter(now)) continue
+            val min = ((java.time.Duration.between(now, start).seconds + 59) / 60).toInt() // the real minutes left, rounded up
+            if (min > 5) continue
             val at = if (min <= 1) 1 else 5
             val key = "sch_${s.name}_${s.start}_$at"
             if (sp.getBoolean(key, false)) continue
-            sp.edit().putBoolean(key, true).apply()
-            val moon = if (s.name.contains("bed", true) || s.name.contains("sleep", true)) "🌙" else "⏰"
-            show(c, "${s.name} in ${if (at == 1) "1 minute" else "5 minutes"}",
-                "Your phone rests at ${s.start.format(HM)}. Time to finish up!", moon)
+            sp.edit().putBoolean(key, true)
+                .apply { if (at == 1) putBoolean("sch_${s.name}_${s.start}_5", true) } // set up late: one warning only
+                .apply()
+            val bed = listOf("bed", "sleep", "night", "نوم").any { s.name.contains(it, true) }
+            if (bed) show(c, "Bedtime is coming", "Your phone goes to sleep at ${s.start.format(HM)}, in ${mins(min)}. Time to say goodnight!", "🌙", night = true)
+            else show(c, "${s.name} in ${mins(min)}", "Your phone rests at ${s.start.format(HM)}. Time to finish up!", "⏰")
         }
     }
 
-    private fun show(c: Context, title: String, text: String, emoji: String) {
-        Banner.show(c, "$emoji  $title", text) // on top of any app (MIUI hides heads-up notifications by default)
+    private fun mins(n: Int) = if (n == 1) "1 minute" else "$n minutes"
+
+    private fun show(c: Context, title: String, text: String, emoji: String, night: Boolean = false) {
+        Banner.show(c, "$emoji  $title", text, night) // on top of any app (MIUI hides heads-up notifications by default)
         val nm = c.getSystemService(NotificationManager::class.java)
         runCatching { nm.deleteNotificationChannel(OLD_CH) } // the old loud channel (it popped up twice)
         if (nm.getNotificationChannel(CH) == null)
@@ -100,7 +105,8 @@ object Banner {
     private var view: View? = null
     private val hideLater = Runnable { hide() }
 
-    fun show(c: Context, title: String, text: String) = main.post {
+    /** [night] = bedtime: a dark night-sky card with the hero sleeping. */
+    fun show(c: Context, title: String, text: String, night: Boolean = false) = main.post {
         val ctx = c.applicationContext
         if (!Settings.canDrawOverlays(ctx)) return@post
         hide(now = true)
@@ -111,27 +117,30 @@ object Banner {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(12f), px(12f), px(16f), px(12f))
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 24 * dp }
+            background = if (night) GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#1E2A5E"), Color.parseColor("#3B2A7A")),
+            ).apply { cornerRadius = 24 * dp }
+            else GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 24 * dp }
             elevation = 10 * dp
         }
-        Notifs.hero(ctx)?.let { bmp ->
+        Notifs.hero(ctx, if (night) "sleep" else null)?.let { bmp ->
             card.addView(ImageView(ctx).apply {
                 setImageBitmap(bmp)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 clipToOutline = true
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#EAF3FF")) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor(if (night) "#2E3A78" else "#EAF3FF")) }
             }, LinearLayout.LayoutParams(px(52f), px(52f)).apply { marginEnd = px(12f) })
         }
         val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TextView(ctx).apply {
             this.text = title
-            setTextColor(Color.parseColor("#0B1B3F"))
+            setTextColor(Color.parseColor(if (night) "#FFD66B" else "#0B1B3F"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         })
         texts.addView(TextView(ctx).apply {
             this.text = text
-            setTextColor(Color.parseColor("#5B6B82"))
+            setTextColor(Color.parseColor(if (night) "#D5DCF7" else "#5B6B82"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             setPadding(0, px(2f), 0, 0)
         })

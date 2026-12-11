@@ -509,8 +509,11 @@ class _Buttons extends StatelessWidget {
     );
     return Row(
       children: [
-        button('Call $who', Icons.call_rounded, blue, Colors.white, null, () => GoplayLock.dial(phone)),
-        SizedBox(width: 12 * k),
+        // no number saved by the parent yet: only Emergency (never a dialer with a random number)
+        if (phone != null && phone!.isNotEmpty) ...[
+          button('Call $who', Icons.call_rounded, blue, Colors.white, null, () => GoplayLock.dial(phone)),
+          SizedBox(width: 12 * k),
+        ],
         button(
           'Emergency',
           Icons.emergency_rounded,

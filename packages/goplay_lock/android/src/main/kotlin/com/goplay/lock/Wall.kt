@@ -35,14 +35,25 @@ object Wall {
             else -> { Log.w(GuardService.TAG, "can't show the wall: no accessibility and no overlay permission"); return }
         }
         val engine = LockEngine.get(c) ?: return
+        // The whole screen, the status bar and the button bar included: nothing of the app behind shows
+        // (no black bars when a button is pressed) and the notification shade can't be pulled down over it.
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
-        )
+        ).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (android.os.Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+        }
         val w = ctx.getSystemService(WindowManager::class.java)
         val v = FlutterView(ctx, FlutterTextureView(ctx))
+        @Suppress("DEPRECATION")
+        v.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         try {
             v.attachToFlutterEngine(engine)
             w.addView(v, lp)

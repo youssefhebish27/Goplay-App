@@ -22,6 +22,11 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
+        // the notification shade or quick settings pulled down over the lock: close it at once
+        if (pkg == "com.android.systemui" && Wall.showing && LockStateHolder.state.isLocked) {
+            performGlobalAction(if (android.os.Build.VERSION.SDK_INT >= 31) 15 /* DISMISS_NOTIFICATION_SHADE */ else GLOBAL_ACTION_BACK)
+            return
+        }
         if (Apps.isTransient(this, pkg)) return            // notification shade, keyboard, our own wall
         val changed = Foreground.pkg != pkg
         if (changed) Log.d(GuardService.TAG, "front: $pkg")

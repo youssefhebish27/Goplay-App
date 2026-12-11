@@ -241,6 +241,7 @@ object PolicySync {
                     prefs.setActive(false)
                     GuardService.stop(ctx)
                     Wall.hide()
+                    com.goplay.lock.Permissions.release(ctx) // admin and accessibility off: the phone is free
                     prefs.clear()
                     ctx.getSharedPreferences("goplay_test", Context.MODE_PRIVATE).edit().remove("pairing").apply()
                     Events.emit(mapOf("type" to "unpaired")) // an open GoPlay goes back to the start at once

@@ -240,7 +240,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   String? myHero; // just changed on C-08 (before the next policy sync)
   String? get character =>
       myHero ?? widget.kid?.character ?? s['character'] as String? ?? l?.character; // live policy first
-  String get first => (widget.kid?.name ?? l!.childName).split(' ').first;
+  String get first => (widget.kid?.name ?? s['childName'] as String? ?? l!.childName).split(' ').first;
 
   @override
   void initState() {
@@ -272,7 +272,19 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   Future<void> _read() async {
     if (await _unpaired() || await _protectionLost()) return;
     try {
-      final v = await GoplayLock.state();
+      final v = Map<String, dynamic>.from(await GoplayLock.state());
+      // The policy the phone saved last is always the newest (the guard's copy can be a tick behind):
+      // the parent's schedules, the child's name and hero come from it.
+      try {
+        final raw = (await GoplayLock.debugInfo())['policy'] as String?;
+        if (raw != null) {
+          final p = jsonDecode(raw) as Map<String, dynamic>;
+          if (p['schedules'] is List) v['schedules'] = p['schedules'];
+          final child = p['child'] as Map<String, dynamic>?;
+          if (child?['name'] != null) v['childName'] = child!['name'];
+          if (child?['character'] != null) v['character'] = child!['character'];
+        }
+      } catch (_) {}
       if (mounted) setState(() => s = v);
     } catch (_) {
       // the lock module is not running yet: keep the link's numbers

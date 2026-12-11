@@ -13,6 +13,20 @@ import android.provider.Settings
 
 /** Screen C-02: is each permission on? If not, open the right Settings page. */
 object Permissions {
+    /**
+     * The parent removed this phone: GoPlay lets go of the controls it can switch off itself
+     * (device admin, its accessibility service), so the phone is free and a new pairing asks again.
+     * Usage access, overlay and battery stay as the child set them (only Settings can change those).
+     */
+    fun release(c: Context) {
+        runCatching {
+            val dpm = c.getSystemService(DevicePolicyManager::class.java)
+            val admin = ComponentName(c, AdminReceiver::class.java)
+            if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)
+        }
+        runCatching { GuardAccessibilityService.instance?.disableSelf() }
+    }
+
     fun status(c: Context): Map<String, Boolean> = mapOf(
         "accessibility" to accessibility(c),
         "usage" to usage(c),

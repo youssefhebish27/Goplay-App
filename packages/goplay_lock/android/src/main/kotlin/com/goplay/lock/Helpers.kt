@@ -103,15 +103,20 @@ object Notifs {
     @Volatile private var heroCache: Pair<String, android.graphics.Bitmap>? = null
 
     /** The child's hero picture from the app's own assets (flutter_assets/assets/characters/k1_boy_yellow.png). */
-    internal fun hero(c: Context): android.graphics.Bitmap? {
-        val key = Prefs.get(c).policy()?.character ?: return null
+    /** The child's hero; with a [mood] ("sleep", "pause" …) its pose picture when there is one. */
+    internal fun hero(c: Context, mood: String? = null): android.graphics.Bitmap? {
+        val char = Prefs.get(c).policy()?.character ?: return null
+        val key = if (mood == null) char else "${char}_$mood"
         heroCache?.let { if (it.first == key) return it.second }
-        return runCatching {
-            c.assets.open("flutter_assets/assets/characters/$key.png").use {
+        val pose = if (mood == null) null else runCatching {
+            c.assets.open("flutter_assets/assets/characters/poses/$key.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        return (pose ?: runCatching {
+            c.assets.open("flutter_assets/assets/characters/$char.png").use {
                 val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 } // ~240 px is plenty
                 android.graphics.BitmapFactory.decodeStream(it, null, opts)
             }
-        }.getOrNull()?.also { heroCache = key to it }
+        }.getOrNull())?.also { heroCache = key to it }
     }
 
     fun guard(c: Context): Notification {

@@ -1,6 +1,8 @@
 // S-01 Splash: the real GoPlay logo builds itself piece by piece (play shape, swoosh, the running kid,
 // the star, the letters), ends as the exact logo with a shine, then the tagline slides in.
-// Test build: every launch starts the parent journey from scratch (logged out) → S-02 Choose language.
+// First launch: S-02 Choose language → onboarding. After that: a logged-in parent goes straight back in,
+// anyone else lands on "I'm a parent / I'm a child". Settings → Start over brings the first launch back.
+// A phone left in Child Mode opens Child Mode again (only the PIN leaves it).
 // A connected child phone opens its own screens instead (C-02, or the child's screen).
 import 'dart:math' as math;
 
@@ -14,6 +16,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'child_hub_screen.dart';
+import 'child_mode_screens.dart';
 import 'child_screens.dart';
 import 'login_screens.dart';
 import 'protect_screen.dart';
@@ -56,7 +59,6 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   Future<void> _start() async {
     Lang.notifier.value = 'en'; // Arabic is paused for now
-    await Api.logout(); // test build: the parent journey always starts from the beginning
     Setup.reset();
     final link = await ChildLink.load(); // this phone is a connected child phone
     if (link != null) await Guard.refreshServer(link.deviceToken); // the laptop's address may have changed
@@ -74,6 +76,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         try {
           final me = await Api.me();
           Setup.reset();
+          final kid = await ChildModeKid.saved(); // the app was closed in Child Mode: back to Child Mode
+          if (kid != null && mounted) return goTo(context, childModeStart(kid));
           if (mounted) await openStep(context, me);
           return;
         } on ApiError catch (e) {
@@ -82,7 +86,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           // no server right now: start from the beginning
         }
       }
-      if (mounted) goTo(context, const LanguageScreen());
+      final seen = await Store.get('onboarded') == '1';
+      if (mounted) goTo(context, seen ? const WelcomeScreen() : const LanguageScreen());
       return;
     }
     // child phone: protection not finished → C-02 · finished → the child's screen
