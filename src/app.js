@@ -31,6 +31,18 @@ app.use(express.json({ limit: "1mb" })); // the phone's usage report carries sma
 app.use(globalLimiter);
 
 app.get("/", (_req, res) => res.redirect("/docs")); // http://localhost:5000 opens the API docs
+
+// Android App Links: proves this server belongs to the GoPlay app, so the https reset link opens the app
+// directly (no web page first). APP_SHA256 = the app's signing key fingerprint(s), comma-separated.
+app.get("/.well-known/assetlinks.json", (_req, res) => {
+  const fingerprints = String(process.env.APP_SHA256 || "").split(",").map((s) => s.trim()).filter(Boolean);
+  res.json([
+    {
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: { namespace: "android_app", package_name: process.env.APP_PACKAGE || "com.goplay.goplay_test", sha256_cert_fingerprints: fingerprints },
+    },
+  ]);
+});
 // The email logo (reset email): mail apps load it from here once the server is online
 app.use("/email", express.static(fileURLToPath(new URL("./assets/email", import.meta.url)), { maxAge: "7d" }));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
