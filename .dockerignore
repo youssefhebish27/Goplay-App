@@ -1,0 +1,7 @@
+node_modules
+generated
+goplay-modules
+.env
+.env.*
+.git
+*.log
