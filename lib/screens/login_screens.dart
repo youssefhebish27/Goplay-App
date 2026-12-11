@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../google_auth.dart';
 import '../setup.dart';
 import '../store.dart';
 import '../theme.dart';

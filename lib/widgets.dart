@@ -326,40 +326,6 @@ class OrLine extends StatelessWidget {
   );
 }
 
-/// "G  Continue with Google" (P-01, P-02). Test build: the button is there, Google sign-in comes later.
-class GoogleButton extends StatelessWidget {
-  const GoogleButton({super.key});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    height: 56,
-    child: OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: navy,
-        side: const BorderSide(color: line, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      ),
-      onPressed: () => toast(context, 'Google sign-in is coming soon. Use your email for now.'),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ShaderMask(
-            blendMode: BlendMode.srcIn,
-            shaderCallback: (r) => const SweepGradient(
-              colors: [Color(0xFF4285F4), Color(0xFF34A853), Color(0xFFFBBC05), Color(0xFFEA4335), Color(0xFF4285F4)],
-            ).createShader(r),
-            child: const Text('G', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-          ),
-          const SizedBox(width: 10),
-          const Text('Continue with Google', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-        ],
-      ),
-    ),
-  );
-}
-
 /// The child's hero in a circle, or a "?" bubble while the child has not picked one yet.
 class HeroAvatar extends StatelessWidget {
   final String? character;

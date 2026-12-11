@@ -38,6 +38,7 @@ dependencies:
   mobile_scanner: ^7.5.0 # child side: scan the parent QR (copied from goplay-pairing)
   goplay_lock:
     path: packages/goplay_lock # the lock module, copied from goplay-lock (not changed)
+  google_sign_in: ^7.2.0
 
 dev_dependencies:
   flutter_test:

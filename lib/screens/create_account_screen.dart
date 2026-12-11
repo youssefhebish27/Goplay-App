@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../google_auth.dart';
 import '../lang.dart';
 import '../setup.dart';
 import '../theme.dart';

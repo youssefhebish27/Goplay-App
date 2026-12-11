@@ -275,6 +275,14 @@ class Api {
     await Store.set('token', token!);
   }
 
+  /// POST /auth/google-auth — the ID token from Google's account picker; the server checks it with Google.
+  /// First time: the account is made from the Google name and email.
+  static Future<void> google(String idToken) async {
+    final res = await _call('POST', '/auth/google-auth', {'idToken': idToken});
+    token = res['data']['token'] as String;
+    await Store.set('token', token!);
+  }
+
   // ---- Forgot password (P-03 → P-05) ----
 
   /// POST /auth/forgot-password — always "sent", even for unknown emails.

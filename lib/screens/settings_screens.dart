@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../google_auth.dart';
 import '../fun.dart';
 import '../lang.dart';
 import '../theme.dart';
@@ -139,6 +140,7 @@ class SettingsTab extends StatelessWidget {
             color: red,
             onTap: () async {
               await Api.logout();
+              await GoogleAuth.signOut(); // next Google log in asks which account
               if (context.mounted) goTo(context, const WelcomeScreen());
             },
           ),
