@@ -12,8 +12,11 @@ const LOGO = `data:image/png;base64,${readFileSync(
 
 const PACKAGE = () => process.env.APP_PACKAGE || "com.goplay.goplay_test";
 
-/** @param {string} token — only letters, digits, - and _ are kept */
-export const resetLinkPage = (token) => {
+/**
+ * @param {string} token — only letters, digits, - and _ are kept
+ * @param {"ok"|"used"|"expired"} state — used / expired: the page says so and doesn't open the app
+ */
+export const resetLinkPage = (token, state = "ok") => {
   const t = String(token || "").replace(/[^A-Za-z0-9_-]/g, "");
   const app = `goplay://reset?token=${t}`;
   const intent = `intent://reset?token=${t}#Intent;scheme=goplay;package=${PACKAGE()};end`;
@@ -40,16 +43,31 @@ export const resetLinkPage = (token) => {
 <body>
 <div class="card">
   <img src="${LOGO}" alt="GoPlay">
-  <h1>Set your new password</h1>
-  <p>Tap the button to open GoPlay on this phone and choose a new password.</p>
+${
+    state === "ok"
+      ? `<h1>Opening GoPlay…</h1>
+  <p>GoPlay opens by itself to set your new password. If it doesn't, tap the button.</p>
   <a class="btn" id="open" href="${intent}">Open GoPlay</a>
-  <small>Nothing happens? Open this email on the phone that has GoPlay installed.<br>The link works for 15 minutes, one time only.</small>
+  <small>Open this email on the phone that has GoPlay installed.<br>The link works for 15 minutes, one time only.</small>`
+      : state === "used"
+        ? `<h1>This link was already used</h1>
+  <p>Your password was changed with it. Open GoPlay and log in with your new password.</p>
+  <a class="btn" href="${intent.replace(`reset?token=${t}`, "open")}">Open GoPlay</a>
+  <small>Forgot it again? Tap "Forgot password?" in GoPlay to get a new link.</small>`
+        : `<h1>This link has expired</h1>
+  <p>Reset links work for 15 minutes. Open GoPlay and tap "Forgot password?" to get a new one.</p>
+  <a class="btn" href="${intent.replace(`reset?token=${t}`, "open")}">Open GoPlay</a>`
+  }
 </div>
-<script>
-  // Android browsers understand intent://, other browsers get the plain app link
+${
+    state === "ok"
+      ? `<script>
+  // Android browsers understand intent://, other browsers get the plain app link. Open the app at once.
   if (!/Android/i.test(navigator.userAgent)) document.getElementById('open').href = ${JSON.stringify(app)};
-  setTimeout(function () { location.href = document.getElementById('open').href; }, 300);
-</script>
+  location.href = document.getElementById('open').href;
+</script>`
+      : ""
+  }
 </body>
 </html>`;
 };

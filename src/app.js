@@ -6,6 +6,8 @@ import swaggerUi from "swagger-ui-express";
 import { prisma } from "./lib/prisma.js";
 import { errorHandler } from "./middleware/error.js";
 import { globalLimiter } from "./middleware/rateLimit.js";
+import { auth } from "./middleware/auth.js";
+import { afterWrites, openStream } from "./lib/live.js";
 import { swaggerSpec } from "./config/swagger.js";
 import { env } from "./config/env.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
@@ -25,13 +27,26 @@ export const app = express();
 
 app.use(helmet());
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "1mb" })); // the phone's usage report carries small app icons
 app.use(globalLimiter);
 
 app.get("/", (_req, res) => res.redirect("/docs")); // http://localhost:5000 opens the API docs
 // The email logo (reset email): mail apps load it from here once the server is online
 app.use("/email", express.static(fileURLToPath(new URL("./assets/email", import.meta.url)), { maxAge: "7d" }));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+/**
+ * @swagger
+ * /api/v1/live:
+ *   get:
+ *     summary: Live updates (Server-Sent Events)
+ *     description: "Parent or device token. Stays open; events: hello, changed {childId}, policy, notification. A comment line every 20 s keeps it awake."
+ *     tags: [Live]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: "text/event-stream" }
+ */
+app.get("/api/v1/live", auth("parent", "device"), openStream);
+app.use(afterWrites); // after each successful change: tell the parent's app and the child's phone at once
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/parents", parentsRouter);
 app.use("/api/v1/children", childrenRoutes);

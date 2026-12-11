@@ -5,7 +5,11 @@ import {
 import {
   createNotification,
   deleteNotificationById,
+  emptyDeleted,
   getAllNotifications,
+  markAllRead,
+  restoreNotification,
+  softDeleteNotification,
   getNotificationById,
   markNotificationRead,
   updateNotificationById,
@@ -15,7 +19,8 @@ export async function listNotifications(req, res, next) {
   try {
     const parentId = req.user.sub; // only the logged-in parent's notifications
     const unreadOnly = req.query.unreadOnly === "true";
-    const notifications = await getAllNotifications({ parentId, unreadOnly });
+    const deleted = req.query.deleted === "true"; // "Recently deleted"
+    const notifications = await getAllNotifications({ parentId, unreadOnly, deleted });
     return res.status(200).json({ data: notifications });
   } catch (err) {
     return next(err);
@@ -108,8 +113,40 @@ export async function removeNotification(req, res, next) {
       });
     }
 
-    await deleteNotificationById(req.params.id);
+    // Swipe → "Recently deleted" (7 days). ?forever=true (from Recently deleted) removes it now.
+    if (req.query.forever === "true") await deleteNotificationById(req.params.id);
+    else await softDeleteNotification(req.params.id);
     return res.status(204).send();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function readAllNotifications(req, res, next) {
+  try {
+    return res.status(200).json({ data: await markAllRead(req.user.sub) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function restoreOne(req, res, next) {
+  try {
+    const existing = await getNotificationById(req.params.id);
+    if (!existing || existing.parentId !== req.user.sub || !existing.deletedAt) {
+      return res.status(404).json({
+        error: { code: "NOT_FOUND", message: "Notification not found" },
+      });
+    }
+    return res.status(200).json({ data: await restoreNotification(req.params.id) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function emptyTrash(req, res, next) {
+  try {
+    return res.status(200).json({ data: await emptyDeleted(req.user.sub) });
   } catch (err) {
     return next(err);
   }

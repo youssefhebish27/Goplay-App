@@ -3,6 +3,9 @@ import { auth } from "../../middleware/auth.js";
 import {
   addNotification,
   editNotification,
+  emptyTrash,
+  readAllNotifications,
+  restoreOne,
   getNotification,
   listNotifications,
   readNotification,
@@ -77,6 +80,35 @@ notificationsRouter.post("/", addNotification);
  *       404:
  *         description: Notification not found
  */
+/**
+ * @swagger
+ * /api/v1/notifications/read-all:
+ *   post:
+ *     summary: Mark all as read
+ *     tags: [Notifications]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: "{ count }" }
+ * /api/v1/notifications/deleted:
+ *   delete:
+ *     summary: Empty "Recently deleted" (removes them for good)
+ *     tags: [Notifications]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: "{ count }" }
+ * /api/v1/notifications/{id}/restore:
+ *   post:
+ *     summary: Bring a deleted notification back (within 7 days)
+ *     tags: [Notifications]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+ *     responses:
+ *       200: { description: "The notification" }
+ *       404: { description: "NOT_FOUND" }
+ */
+notificationsRouter.post("/read-all", readAllNotifications);
+notificationsRouter.delete("/deleted", emptyTrash);
+notificationsRouter.post("/:id/restore", restoreOne);
 notificationsRouter.patch("/:id/read", readNotification);
 
 /**

@@ -3,7 +3,7 @@
 import { Router } from "express";
 import { auth } from "../../../middleware/auth.js";
 import { validate } from "../../../middleware/validate.js";
-import { lockSchema, childIdSchema, bonusSchema, usageSchema } from "./screen-time.schema.js";
+import { lockSchema, childIdSchema, bonusSchema, usageSchema, usageReportSchema } from "./screen-time.schema.js";
 import * as ctrl from "./screen-time.controller.js";
 
 export const screenTimeRoutes = Router();
@@ -132,6 +132,28 @@ screenTimeRoutes.post("/child/usage", auth("device"), validate(usageSchema), ctr
 
 /**
  * @swagger
+ * /api/v1/child/usage-report:
+ *   post:
+ *     summary: The phone's own usage records (last days + top apps)
+ *     description: "Device token. From Android's usage records: minutes per day and the apps used most. Past days fill the 7-day chart; icons are sent once per app."
+ *     tags: [Screen time]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               days: { type: array, items: { type: object, properties: { date: { type: string }, usedMin: { type: integer }, apps: { type: array, items: { type: object, properties: { pkg: { type: string }, name: { type: string }, min: { type: integer } } } } } } }
+ *               icons: { type: array, items: { type: object, properties: { pkg: { type: string }, name: { type: string }, icon: { type: string, description: "PNG, base64" } } } }
+ *     responses:
+ *       200: { description: "Saved." }
+ */
+screenTimeRoutes.post("/child/usage-report", auth("device"), validate(usageReportSchema), ctrl.usageReport);
+
+/**
+ * @swagger
  * /api/v1/children/{id}/usage:
  *   get:
  *     summary: Screen time for the last 7 days
@@ -140,6 +162,6 @@ screenTimeRoutes.post("/child/usage", auth("device"), validate(usageSchema), ctr
  *     security: [{ bearerAuth: [] }]
  *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
  *     responses:
- *       200: { description: "{ days: [{ date, usedMin }], avgMin }" }
+ *       200: { description: "{ days: [{ date, usedMin }], avgMin, topApps: { today: [{ pkg, name, min, icon }], week: [...] } }" }
  */
 screenTimeRoutes.get("/children/:id/usage", auth("parent"), validate(childIdSchema), ctrl.usageWeek);

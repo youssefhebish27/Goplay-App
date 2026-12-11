@@ -222,10 +222,19 @@ model UsageDay {
   date      DateTime @db.Date // Cairo date
   usedMin   Int      @default(0)
   earnedMin Int      @default(0)
+  apps      Json? // the apps used most that day, from Android's own records: [{ pkg, name, min }]
 
   child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
 
   @@unique([childId, date])
+}
+
+// An app's name and icon for the parent's "Top apps" (same for every child, so kept once)
+model AppInfo {
+  pkg       String   @id // com.google.android.youtube
+  name      String
+  icon      String? // small PNG (96 px), base64
+  updatedAt DateTime @updatedAt
 }
 
 // ==========================================
@@ -247,6 +256,7 @@ model Notification {
   type      String    // PROTECTION_OFF, TAMPER, LOCKED_OUT, DEVICE_CONNECTED, LOCK_DELIVERED...
   data      Json
   readAt    DateTime?
+  deletedAt DateTime? // swiped away: kept 7 days in "Recently deleted", then removed for good
   createdAt DateTime  @default(now())
 
   parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)

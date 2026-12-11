@@ -112,8 +112,9 @@ const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 export const forgotPassword = async ({ email }, linkBase) => {
   const parent = await findByEmail(email);
   if (!parent) {
-    console.log(`[reset] no account for ${email} — nothing sent`);
-    return;
+    // The app says "No GoPlay account with this email" and offers Create account (asked for by the team;
+    // it does tell anyone whether an email has an account, which is fine for GoPlay).
+    throw new AppError(404, "EMAIL_NOT_FOUND", "There's no GoPlay account with this email.");
   }
   await prisma.passwordResetToken.updateMany({
     where: { parentId: parent.id, usedAt: null },
@@ -138,11 +139,22 @@ const validReset = async (token) => {
     where: { tokenHash: sha256(String(token)) },
     include: { parent: { select: { email: true } } },
   });
-  if (!row || row.usedAt || row.expiresAt < new Date()) {
-    throw new AppError(400, "RESET_LINK_INVALID", "This link has expired. Ask for a new one.");
-  }
+  const state = resetState(row);
+  if (state === "used") throw new AppError(400, "RESET_LINK_USED", "This link was already used. Log in with your new password.");
+  if (state !== "ok") throw new AppError(400, "RESET_LINK_INVALID", "This link has expired. Ask for a new one.");
   return row;
 };
+
+// ok · used (the password was already changed with it, or a newer link was asked for) · expired
+const resetState = (row) => {
+  if (!row) return "expired";
+  if (row.usedAt) return "used";
+  return row.expiresAt < new Date() ? "expired" : "ok";
+};
+
+// For the web page behind the email button: say "already used" / "expired" there, instead of opening the app.
+export const resetLinkState = async (token) =>
+  resetState(token ? await prisma.passwordResetToken.findUnique({ where: { tokenHash: sha256(String(token)) } }) : null);
 
 // Description: The app opens P-05 from the link: check it first, so an old link shows P-05x at once.
 export const checkResetToken = async ({ token }) => {

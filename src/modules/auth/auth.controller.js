@@ -104,7 +104,7 @@ export const refreshToken = async (req, res, next) => {
   }
 };
 
-// Description: P-03 Forgot password. Always 202 (even for unknown emails), so nobody can test emails.
+// Description: P-03 Forgot password. 202 when the email was sent; 404 EMAIL_NOT_FOUND when no account has this email.
 // The email link points back to this server: PUBLIC_URL in .env, or the address the phone used.
 export const forgotPassword = async (req, res) => {
   const base = process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`;
@@ -123,10 +123,11 @@ export const resetPassword = async (req, res) => {
 };
 
 // Description: The page behind the email button: opens GoPlay on P-05 (see emails/resetLinkPage.js).
-export const resetLink = (req, res) => {
+export const resetLink = async (req, res) => {
+  const state = await authService.resetLinkState(req.query.token);
   res
     .set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
     .set("Cache-Control", "no-store")
     .type("html")
-    .send(resetLinkPage(req.query.token));
+    .send(resetLinkPage(req.query.token, state));
 };
