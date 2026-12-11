@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -28,6 +29,8 @@ app.use(express.json());
 app.use(globalLimiter);
 
 app.get("/", (_req, res) => res.redirect("/docs")); // http://localhost:5000 opens the API docs
+// The email logo (reset email): mail apps load it from here once the server is online
+app.use("/email", express.static(fileURLToPath(new URL("./assets/email", import.meta.url)), { maxAge: "7d" }));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/parents", parentsRouter);

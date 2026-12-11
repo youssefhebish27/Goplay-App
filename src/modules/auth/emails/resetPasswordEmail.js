@@ -1,10 +1,13 @@
 // Description: P-04m — the "Reset your GoPlay password" email (HTML + plain text).
 // Built with tables and inline styles so it looks the same in Gmail, Outlook and phone mail apps.
-// The logo is attached inline (cid:goplay-logo), so it shows even when the mail app blocks web images.
+// Nothing is attached (mail apps show attached pictures as files). The logo comes from our own server
+// (GET /email/logo.png) once it is online on https (PUBLIC_URL); before that the header is a text logo.
 
-import { fileURLToPath } from "node:url";
-
-const LOGO = fileURLToPath(new URL("../../../assets/email/logo.png", import.meta.url));
+// -> The logo's web address, only when the server is public (Gmail can't load pictures from a home Wi-Fi)
+const logoUrl = () => {
+  const base = String(process.env.PUBLIC_URL || "").replace(/\/+$/, "");
+  return base.startsWith("https://") ? `${base}/email/logo.png` : null;
+};
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -16,12 +19,16 @@ const BLUE = "#1E88E5";
 
 /**
  * @param {{ name: string, email: string, link: string, minutes?: number }} p
- * @returns {{ subject: string, html: string, text: string, attachments: object[] }}
+ * @returns {{ subject: string, html: string, text: string }}
  */
 export const resetPasswordEmail = ({ name, email, link, minutes = 15 }) => {
   const first = esc(String(name || "").trim().split(/\s+/)[0] || "there");
   const url = esc(link);
   const subject = "Reset your GoPlay password";
+  const src = logoUrl();
+  const logo = src
+    ? `<img src="${esc(src)}" width="150" alt="GoPlay" style="display:block;width:150px;max-width:150px;height:auto;border:0;">`
+    : `<div style="font-family:${FONT};font-size:38px;line-height:1;font-weight:900;letter-spacing:-0.5px;"><span style="color:${NAVY};">Go</span><span style="color:${BLUE};">Play</span></div>`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -45,7 +52,7 @@ export const resetPasswordEmail = ({ name, email, link, minutes = 15 }) => {
         <!-- colour band + logo -->
         <tr><td style="height:8px;line-height:8px;font-size:0;background:${BLUE};background-image:linear-gradient(90deg,#1E88E5,#2EC4B6,#FFC83D);">&nbsp;</td></tr>
         <tr><td align="center" style="padding:30px 24px 6px;background:#F5FAFF;">
-          <img src="cid:goplay-logo" width="150" alt="GoPlay" style="display:block;width:150px;max-width:150px;height:auto;border:0;">
+          ${logo}
         </td></tr>
         <tr><td style="height:24px;line-height:24px;font-size:0;background:#F5FAFF;border-bottom:1px solid #E3ECF7;">&nbsp;</td></tr>
 
@@ -78,7 +85,7 @@ export const resetPasswordEmail = ({ name, email, link, minutes = 15 }) => {
         </td></tr>
 
         <!-- safety note -->
-        <tr><td style="padding:24px 32px 8px;">
+        <tr><td style="padding:24px 32px 30px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr><td style="background:#F1F8F4;border:1px solid #D5EEDF;border-radius:18px;padding:14px 16px;font-family:${FONT};">
               <p style="margin:0;font-size:14px;line-height:1.55;color:#24553A;">
@@ -87,12 +94,6 @@ export const resetPasswordEmail = ({ name, email, link, minutes = 15 }) => {
               </p>
             </td></tr>
           </table>
-        </td></tr>
-
-        <!-- link fallback -->
-        <tr><td style="padding:16px 32px 30px;font-family:${FONT};word-break:break-all;">
-          <p style="margin:0 0 6px;font-size:12.5px;color:${GREY};">Button not working? Open this link on your phone:</p>
-          <p style="margin:0;font-size:12.5px;line-height:1.5;word-break:break-all;overflow-wrap:anywhere;"><a href="${url}" target="_blank" style="color:${BLUE};text-decoration:underline;">${url}</a></p>
         </td></tr>
 
       </table>
@@ -126,5 +127,5 @@ export const resetPasswordEmail = ({ name, email, link, minutes = 15 }) => {
     "GoPlay · Pause the Screen. Start the Adventure.",
   ].join("\n");
 
-  return { subject, html, text, attachments: [{ filename: "goplay-logo.png", path: LOGO, cid: "goplay-logo" }] };
+  return { subject, html, text };
 };
