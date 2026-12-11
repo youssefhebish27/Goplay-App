@@ -63,21 +63,25 @@ object Dialer {
      */
     fun open(c: Context, number: String?) {
         val fromWall = Wall.showing
-        if (fromWall) {
-            Foreground.pkg = Apps.dialer(c) ?: "com.android.dialer" // the guard's next check must not put the wall back
-            Wall.hide()
-        }
+        val dialer = Apps.dialer(c)
+        if (fromWall) Foreground.pkg = dialer ?: "com.android.dialer" // the guard's next check must not put the wall back
+        // Start the phone app first, while the wall is still on screen: a visible GoPlay window lets Android open
+        // it at once (no "started from the background" delay). The wall steps aside a moment later, so the child
+        // never sees the app underneath in between.
         val from: Context = GuardAccessibilityService.instance ?: c
+        val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${number ?: ""}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         try {
-            from.startActivity(
-                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${number ?: ""}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            )
+            from.startActivity(Intent(dial).apply { if (dialer != null) setPackage(dialer) }) // straight to the phone app
             Log.i(GuardService.TAG, "dialer opened (from wall: $fromWall)")
         } catch (e: Exception) {
-            Log.w(GuardService.TAG, "no phone app on this device", e)
+            try { from.startActivity(dial) } catch (e2: Exception) { Log.w(GuardService.TAG, "no phone app on this device", e2) }
         }
-        if (fromWall) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ GuardService.kick(c) }, 2500)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        if (fromWall) {
+            main.postDelayed({ Wall.hide() }, 120)
+            main.postDelayed({ GuardService.kick(c) }, 2500)
+        }
     }
 }
 
@@ -99,7 +103,7 @@ object Notifs {
     @Volatile private var heroCache: Pair<String, android.graphics.Bitmap>? = null
 
     /** The child's hero picture from the app's own assets (flutter_assets/assets/characters/k1_boy_yellow.png). */
-    private fun hero(c: Context): android.graphics.Bitmap? {
+    internal fun hero(c: Context): android.graphics.Bitmap? {
         val key = Prefs.get(c).policy()?.character ?: return null
         heroCache?.let { if (it.first == key) return it.second }
         return runCatching {

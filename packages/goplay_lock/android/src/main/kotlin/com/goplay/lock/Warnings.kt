@@ -5,6 +5,21 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -15,7 +30,8 @@ import java.time.format.DateTimeFormatter
  * Called by GuardService after every decision.
  */
 object Warnings {
-    private const val CH = "goplay_warnings"
+    private const val CH = "goplay_warnings_v2" // no heads-up: our own banner (below) shows on top of every app
+    private const val OLD_CH = "goplay_warnings"
     private const val ID = 8
     private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -33,8 +49,8 @@ object Warnings {
             if (!sp.getBoolean(key, false)) {
                 sp.edit().putBoolean(key, true).apply()
                 val rests = now.plusMinutes(state.minutesLeft.toLong()).format(HM)
-                show(c, if (at == 1) "⏳ 1 minute left!" else "⏳ 5 minutes left!",
-                    "Finish what you're doing — your phone rests at $rests.")
+                show(c, if (at == 1) "1 minute left!" else "5 minutes left!",
+                    "Finish what you're doing. Your phone rests at $rests.", "⏳")
             }
         }
 
@@ -49,25 +65,125 @@ object Warnings {
             if (sp.getBoolean(key, false)) continue
             sp.edit().putBoolean(key, true).apply()
             val moon = if (s.name.contains("bed", true) || s.name.contains("sleep", true)) "🌙" else "⏰"
-            show(c, "$moon ${s.name} in ${if (at == 1) "1 minute" else "5 minutes"}",
-                "Your phone rests at ${s.start.format(HM)}. Time to finish up!")
+            show(c, "${s.name} in ${if (at == 1) "1 minute" else "5 minutes"}",
+                "Your phone rests at ${s.start.format(HM)}. Time to finish up!", moon)
         }
     }
 
-    private fun show(c: Context, title: String, text: String) {
+    private fun show(c: Context, title: String, text: String, emoji: String) {
+        Banner.show(c, "$emoji  $title", text) // on top of any app (MIUI hides heads-up notifications by default)
         val nm = c.getSystemService(NotificationManager::class.java)
+        runCatching { nm.deleteNotificationChannel(OLD_CH) } // the old loud channel (it popped up twice)
         if (nm.getNotificationChannel(CH) == null)
-            nm.createNotificationChannel(NotificationChannel(CH, "Time warnings", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(NotificationChannel(CH, "Time warnings", NotificationManager.IMPORTANCE_DEFAULT))
         val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
             PendingIntent.getActivity(c, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val n = Notifs.styled(c, Notification.Builder(c, CH))
-            .setContentTitle(title)
+            .setContentTitle("$emoji $title")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .apply { if (open != null) setContentIntent(open) }
             .build()
         runCatching { nm.notify(ID, n) } // no notification permission → nothing, the lock still works
+    }
+}
+
+/**
+ * GoPlay's own heads-up card at the top of the screen, over any app (the overlay permission is one of the
+ * required ones): the child's hero, a title and a line. It slides down, stays 7 s, and goes away on a tap or
+ * an upward swipe. Tapping opens GoPlay.
+ */
+object Banner {
+    private val main = Handler(Looper.getMainLooper())
+    private var view: View? = null
+    private val hideLater = Runnable { hide() }
+
+    fun show(c: Context, title: String, text: String) = main.post {
+        val ctx = c.applicationContext
+        if (!Settings.canDrawOverlays(ctx)) return@post
+        hide(now = true)
+        val dp = ctx.resources.displayMetrics.density
+        fun px(v: Float) = (v * dp).toInt()
+
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(12f), px(12f), px(16f), px(12f))
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 24 * dp }
+            elevation = 10 * dp
+        }
+        Notifs.hero(ctx)?.let { bmp ->
+            card.addView(ImageView(ctx).apply {
+                setImageBitmap(bmp)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#EAF3FF")) }
+            }, LinearLayout.LayoutParams(px(52f), px(52f)).apply { marginEnd = px(12f) })
+        }
+        val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(ctx).apply {
+            this.text = title
+            setTextColor(Color.parseColor("#0B1B3F"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        })
+        texts.addView(TextView(ctx).apply {
+            this.text = text
+            setTextColor(Color.parseColor("#5B6B82"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setPadding(0, px(2f), 0, 0)
+        })
+        card.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val frame = FrameLayout(ctx).apply { setPadding(px(12f), px(8f), px(12f), px(12f)); clipToPadding = false }
+        frame.addView(card)
+
+        var downY = 0f
+        frame.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> downY = e.rawY
+                MotionEvent.ACTION_MOVE -> card.translationY = minOf(0f, e.rawY - downY)
+                MotionEvent.ACTION_UP -> {
+                    if (e.rawY - downY < -px(24f)) hide()
+                    else if (kotlin.math.abs(e.rawY - downY) < px(8f)) {
+                        hide()
+                        ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+                            ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            ?.let { runCatching { ctx.startActivity(it) } }
+                    } else card.animate().translationY(0f).setDuration(150).start()
+                }
+            }
+            true
+        }
+
+        val statusBar = ctx.resources.getIdentifier("status_bar_height", "dimen", "android")
+            .let { if (it > 0) ctx.resources.getDimensionPixelSize(it) else px(24f) }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            android.graphics.PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP; y = statusBar }
+        runCatching { ctx.getSystemService(WindowManager::class.java).addView(frame, lp) }.onFailure { return@post }
+        view = frame
+        card.translationY = -px(140f).toFloat()
+        card.alpha = 0f
+        card.animate().translationY(0f).alpha(1f).setDuration(260).start()
+        main.postDelayed(hideLater, 7000)
+    }
+
+    fun hide(now: Boolean = false) {
+        main.removeCallbacks(hideLater)
+        val v = view ?: return
+        view = null
+        val wm = v.context.getSystemService(WindowManager::class.java)
+        if (now) { runCatching { wm.removeView(v) }; return }
+        val card = (v as? FrameLayout)?.getChildAt(0)
+        if (card == null) { runCatching { wm.removeView(v) }; return }
+        card.animate().translationY(-card.height.toFloat() - 40).alpha(0f).setDuration(200)
+            .withEndAction { runCatching { wm.removeView(v) } }.start()
     }
 }

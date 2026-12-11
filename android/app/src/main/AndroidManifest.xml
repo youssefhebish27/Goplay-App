@@ -32,6 +32,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="goplay" android:host="reset"/>
+                <data android:scheme="goplay" android:host="open"/>
             </intent-filter>
             <!-- The app reads the link itself (store.dart AppLink), not Flutter's router -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>

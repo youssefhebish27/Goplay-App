@@ -13,6 +13,7 @@ import 'package:goplay_test/screens/child_screens.dart';
 import 'package:goplay_test/screens/my_hero_screen.dart';
 import 'package:goplay_test/screens/protect_screen.dart';
 import 'package:goplay_test/screens/settings_screens.dart';
+import 'package:goplay_test/screens/terms_screen.dart';
 import 'package:goplay_test/theme.dart';
 import 'package:goplay_test/widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,7 +52,36 @@ void main() {
     kidsCallMe: 'Dad',
     todayLimitMin: 180,
   );
+  Notice notice(String type, {bool read = false, int minAgo = 5}) => Notice.fromJson({
+    'id': '$type$minAgo',
+    'type': type,
+    'data': {'childName': 'Ali', 'model': 'Redmi 9A'},
+    'createdAt': DateTime.now().subtract(Duration(minutes: minAgo)).toUtc().toIso8601String(),
+    'readAt': read ? DateTime.now().toUtc().toIso8601String() : null,
+  });
   final screens = <String, Widget Function()>{
+    'privacy': () => const TermsScreen(),
+    'terms': () => const TermsScreen(tab: 1),
+    'notice_cards': () => Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          NoticeCard(notice('PROTECTION_OFF')),
+          NoticeCard(notice('DEVICE_CONNECTED', minAgo: 90)),
+          NoticeCard(notice('PROTECTION_ON', read: true, minAgo: 3000)),
+        ],
+      ),
+    ),
+    'password_strength': () => Scaffold(
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            for (final p in ['abc', 'abcd1234', 'Abcd1234!xyz']) PasswordStrength(TextEditingController(text: p)),
+          ],
+        ),
+      ),
+    ),
     'child_hi': () => const ChildHiScreen(link),
     'protect': () => const ProtectScreen(link),
     'childmode_home': () => const ChildReadyScreen.childMode(kid),

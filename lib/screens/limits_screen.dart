@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../live.dart';
 import '../fun.dart';
 import '../lang.dart';
 import '../theme.dart';
@@ -43,7 +44,7 @@ class LimitsScreen extends StatefulWidget {
   State<LimitsScreen> createState() => _LimitsScreenState();
 }
 
-class _LimitsScreenState extends State<LimitsScreen> {
+class _LimitsScreenState extends State<LimitsScreen> with LiveReload {
   ScreenTime? t;
   List<Schedule>? list;
 
@@ -54,6 +55,7 @@ class _LimitsScreenState extends State<LimitsScreen> {
   void initState() {
     super.initState();
     _load();
+    listenLive(_load, childId: widget.child.id);
   }
 
   Future<void> _load() async {

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../live.dart';
 import '../google_auth.dart';
 import '../fun.dart';
 import '../lang.dart';
@@ -480,6 +481,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       box(current, tr('Current password', 'كلمة السر الحالية'), 'current'),
       const SizedBox(height: 6),
       box(next, tr('New password', 'كلمة السر الجديدة'), 'next'),
+      PasswordStrength(next),
       box(again, tr('New password again', 'كلمة السر الجديدة تاني'), 'again'),
       Text(
         tr('At least 8 characters, with letters and numbers.', '8 حروف على الأقل، فيها حروف وأرقام.'),
@@ -816,7 +818,7 @@ class NotificationsScreen extends StatefulWidget {
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
+class _NotificationsScreenState extends State<NotificationsScreen> with LiveReload {
   List<Notice>? list;
   String? error;
 
@@ -824,22 +826,229 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   void initState() {
     super.initState();
     _load();
+    listenLive(_load);
   }
 
   Future<void> _load() async {
     try {
       final l = await Api.notifications();
-      if (!mounted) return;
-      setState(() => list = l);
-      for (final n in l.where((n) => !n.read).take(30)) {
-        unawaited(Api.markRead(n.id).catchError((_) {}));
-      }
+      if (mounted) setState(() => list = l);
     } on ApiError catch (e) {
       if (mounted) setState(() => error = e.friendly);
     }
   }
 
-  (String, String, String) _text(Notice n) {
+  Future<void> _readAll() async {
+    final l = list;
+    if (l == null) return;
+    setState(() => list = [for (final n in l) n.read ? n : Notice.fromJson(_json(n, read: true))]);
+    try {
+      await Api.markAllRead();
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.friendly, error: true, above: 16);
+      _load();
+    }
+  }
+
+  Future<void> _open(Notice n) async {
+    if (n.read) return;
+    setState(() => list = [for (final x in list!) x.id == n.id ? Notice.fromJson(_json(x, read: true)) : x]);
+    unawaited(Api.markRead(n.id).catchError((_) {}));
+  }
+
+  Future<void> _delete(Notice n) async {
+    setState(
+      () => list = [
+        for (final x in list!)
+          if (x.id != n.id) x,
+      ],
+    );
+    try {
+      await Api.deleteNotice(n.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: navy,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            content: Text(tr('Moved to Recently deleted', 'اتنقل لـ "اتمسح مؤخرًا"')),
+            action: SnackBarAction(
+              label: tr('Undo', 'رجّعه'),
+              textColor: const Color(0xFFFFD43B),
+              onPressed: () async {
+                await Api.restoreNotice(n.id).catchError((_) {});
+                _load();
+              },
+            ),
+          ),
+        );
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.friendly, error: true, above: 16);
+      _load();
+    }
+  }
+
+  static Map<String, dynamic> _json(Notice n, {bool? read}) => {
+    'id': n.id,
+    'type': n.type,
+    'data': n.data,
+    'createdAt': n.at.toUtc().toIso8601String(),
+    'deletedAt': n.deletedAt?.toUtc().toIso8601String(),
+    'readAt': (read ?? n.read) ? DateTime.now().toUtc().toIso8601String() : null,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l = list;
+    final unread = l?.where((n) => !n.read).length ?? 0;
+    return Scaffold(
+      body: SafeArea(
+        child: PhoneWidth(
+          child: Column(
+            children: [
+              TopBar(tr('Notifications', 'الإشعارات'), onBack: () => Navigator.of(context).pop()),
+              Expanded(
+                child: l == null
+                    ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                          children: [
+                            if (l.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        unread == 0 ? tr('All read', 'كله مقروء') : tr('$unread new', '$unread جديد'),
+                                        style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                    if (unread > 0)
+                                      TextButton.icon(
+                                        onPressed: _readAll,
+                                        icon: const Icon(Icons.done_all_rounded, size: 19),
+                                        label: Text(
+                                          tr('Mark all as read', 'علّم الكل مقروء'),
+                                          style: const TextStyle(fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            if (l.isEmpty) ..._empty(),
+                            for (final (i, n) in l.indexed)
+                              PopIn(
+                                key: ValueKey(n.id),
+                                delay: 40 * (i < 10 ? i : 10),
+                                child: Dismissible(
+                                  key: ValueKey('d-${n.id}'),
+                                  direction: DismissDirection.endToStart,
+                                  onDismissed: (_) => _delete(n),
+                                  background: _swipeBg(),
+                                  child: NoticeCard(n, onTap: () => _open(n)),
+                                ),
+                              ),
+                            if (l.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2, bottom: 6),
+                                child: Text(
+                                  tr('Swipe left to delete.', 'اسحب لليسار عشان تمسح.'),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 12.5, color: grey),
+                                ),
+                              ),
+                            const SizedBox(height: 8),
+                            Pressable(
+                              onTap: () =>
+                                  Navigator.of(context)
+                                      .push(fadeRoute<void>(const DeletedNoticesScreen()))
+                                      .then((_) => _load()),
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.restore_from_trash_rounded, color: grey),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            tr('Recently deleted', 'اتمسح مؤخرًا'),
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                              color: navy,
+                                            ),
+                                          ),
+                                          Text(
+                                            tr('Kept for 7 days, then removed.', 'بيفضل 7 أيام وبعدين يتمسح.'),
+                                            style: const TextStyle(fontSize: 12.5, color: grey),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Icon(Icons.chevron_right_rounded, color: grey),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _empty() => [
+    const SizedBox(height: 90),
+    const Center(
+      child: Bob(child: Text('🔔', style: TextStyle(fontSize: 64))),
+    ),
+    const SizedBox(height: 12),
+    Center(
+      child: Text(
+        tr('All quiet', 'مفيش جديد'),
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
+      ),
+    ),
+    const SizedBox(height: 4),
+    Center(
+      child: Text(
+        tr("We'll tell you when something happens.", 'هنقولك لما يحصل حاجة.'),
+        style: const TextStyle(color: grey),
+      ),
+    ),
+    const SizedBox(height: 90),
+  ];
+
+  static Widget _swipeBg() => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 22),
+    alignment: AlignmentDirectional.centerEnd,
+    decoration: BoxDecoration(color: const Color(0xFFFFE3E1), borderRadius: BorderRadius.circular(20)),
+    child: const Icon(Icons.delete_outline_rounded, color: red, size: 26),
+  );
+}
+
+/// One notification: emoji, title, a line, how long ago. Unread ones have a coloured border and a dot.
+class NoticeCard extends StatelessWidget {
+  final Notice n;
+  final VoidCallback? onTap;
+  final Widget? end;
+  const NoticeCard(this.n, {super.key, this.onTap, this.end});
+
+  static (String, String, String) text(Notice n) {
     final who = ((n.data['childName'] as String?) ?? '').split(' ').first;
     return switch (n.type) {
       'PROTECTION_OFF' => (
@@ -864,12 +1073,148 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     };
   }
 
-  String _ago(DateTime t) {
+  static String ago(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inMinutes < 1) return tr('now', 'دلوقتي');
     if (d.inHours < 1) return tr('${d.inMinutes} min ago', 'من ${d.inMinutes} دقيقة');
     if (d.inDays < 1) return tr('${d.inHours} h ago', 'من ${d.inHours} ساعة');
     return tr('${d.inDays} d ago', 'من ${d.inDays} يوم');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (emoji, title, sub) = text(n);
+    final alert = n.type == 'PROTECTION_OFF';
+    final fresh = !n.read && n.deletedAt == null;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: alert && fresh ? const Color(0xFFFFF1F0) : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: fresh ? (alert ? red : blue) : Colors.transparent, width: 1.5),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 26)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: navy),
+                  ),
+                  if (sub.isNotEmpty) Text(sub, style: const TextStyle(fontSize: 13.5, color: grey, height: 1.3)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  ago(n.at),
+                  style: const TextStyle(fontSize: 12, color: grey, fontWeight: FontWeight.w700),
+                ),
+                if (fresh) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(color: alert ? red : blue, shape: BoxShape.circle),
+                  ),
+                ],
+                ?end,
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Recently deleted: restore a notification within 7 days, or empty the list now.
+class DeletedNoticesScreen extends StatefulWidget {
+  const DeletedNoticesScreen({super.key});
+  @override
+  State<DeletedNoticesScreen> createState() => _DeletedNoticesScreenState();
+}
+
+class _DeletedNoticesScreenState extends State<DeletedNoticesScreen> {
+  List<Notice>? list;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final l = await Api.notifications(deleted: true);
+      if (mounted) setState(() => list = l);
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.friendly, error: true, above: 16);
+    }
+  }
+
+  Future<void> _restore(Notice n) async {
+    setState(
+      () => list = [
+        for (final x in list!)
+          if (x.id != n.id) x,
+      ],
+    );
+    try {
+      await Api.restoreNotice(n.id);
+      if (mounted) toast(context, tr('Restored ✓', 'رجع ✓'), info: true, above: 16);
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.friendly, error: true, above: 16);
+      _load();
+    }
+  }
+
+  Future<void> _empty() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Delete all for good?', 'تمسحهم كلهم نهائي؟')),
+        content: Text(tr("They can't be brought back.", 'مش هينفع ترجّعهم تاني.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel', 'إلغاء'))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              tr('Delete', 'امسح'),
+              style: const TextStyle(color: red, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => busy = true);
+    try {
+      await Api.emptyDeleted();
+      if (mounted) setState(() => list = []);
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.friendly, error: true, above: 16);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  String _left(Notice n) {
+    final days = 7 - DateTime.now().difference(n.deletedAt ?? DateTime.now()).inDays;
+    return days <= 1 ? tr('Removed tomorrow', 'هيتمسح بكرة') : tr('$days days left', 'فاضل $days أيام');
   }
 
   @override
@@ -880,98 +1225,68 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         child: PhoneWidth(
           child: Column(
             children: [
-              TopBar(tr('Notifications', 'الإشعارات'), onBack: () => Navigator.of(context).pop()),
+              TopBar(
+                tr('Recently deleted', 'اتمسح مؤخرًا'),
+                end: (l?.isNotEmpty ?? false)
+                    ? TextButton(
+                        onPressed: busy ? null : _empty,
+                        child: Text(
+                          tr('Empty', 'فضّي'),
+                          style: const TextStyle(color: red, fontWeight: FontWeight.w800),
+                        ),
+                      )
+                    : null,
+              ),
               Expanded(
                 child: l == null
-                    ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
-                    : RefreshIndicator(
-                        onRefresh: _load,
-                        child: l.isEmpty
-                            ? ListView(
-                                children: [
-                                  const SizedBox(height: 120),
-                                  const Center(
-                                    child: Bob(child: Text('🔔', style: TextStyle(fontSize: 64))),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Center(
-                                    child: Text(
-                                      tr('All quiet', 'مفيش جديد'),
-                                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Center(
-                                    child: Text(
-                                      tr("We'll tell you when something happens.", 'هنقولك لما يحصل حاجة.'),
-                                      style: const TextStyle(color: grey),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : ListView(
-                                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                                children: [
-                                  for (final (i, n) in l.indexed)
-                                    PopIn(
-                                      delay: 40 * (i < 10 ? i : 10),
-                                      child: Builder(
-                                        builder: (_) {
-                                          final (emoji, title, sub) = _text(n);
-                                          final alert = n.type == 'PROTECTION_OFF';
-                                          return Container(
-                                            margin: const EdgeInsets.only(bottom: 10),
-                                            padding: const EdgeInsets.all(14),
-                                            decoration: BoxDecoration(
-                                              color: alert ? const Color(0xFFFFF1F0) : Colors.white,
-                                              borderRadius: BorderRadius.circular(20),
-                                              border: n.read ? null : Border.all(color: alert ? red : blue, width: 1.5),
-                                            ),
-                                            child: Row(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(emoji, style: const TextStyle(fontSize: 26)),
-                                                const SizedBox(width: 12),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(
-                                                        title,
-                                                        style: const TextStyle(
-                                                          fontSize: 15.5,
-                                                          fontWeight: FontWeight.w900,
-                                                          color: navy,
-                                                        ),
-                                                      ),
-                                                      if (sub.isNotEmpty)
-                                                        Text(
-                                                          sub,
-                                                          style: const TextStyle(
-                                                            fontSize: 13.5,
-                                                            color: grey,
-                                                            height: 1.3,
-                                                          ),
-                                                        ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                Text(
-                                                  _ago(n.at),
-                                                  style: const TextStyle(
-                                                    fontSize: 12,
-                                                    color: grey,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        },
+                    ? const Center(child: CircularProgressIndicator())
+                    : l.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('🗑️', style: TextStyle(fontSize: 56)),
+                            const SizedBox(height: 10),
+                            Text(
+                              tr('Nothing here', 'مفيش حاجة هنا'),
+                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: navy),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tr(
+                                'Deleted notifications stay here for 7 days.',
+                                'الإشعارات اللي بتتمسح بتفضل هنا 7 أيام.',
+                              ),
+                              style: const TextStyle(color: grey),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                        children: [
+                          for (final n in l)
+                            NoticeCard(
+                              n,
+                              end: Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(_left(n), style: const TextStyle(fontSize: 11.5, color: grey)),
+                                    const SizedBox(height: 4),
+                                    GestureDetector(
+                                      onTap: () => _restore(n),
+                                      child: Text(
+                                        tr('Restore', 'رجّعه'),
+                                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: blue),
                                       ),
                                     ),
-                                ],
+                                  ],
+                                ),
                               ),
+                            ),
+                        ],
                       ),
               ),
             ],

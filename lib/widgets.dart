@@ -353,7 +353,8 @@ class HeroFace extends StatelessWidget {
   final Color? glow;
 
   /// A small mood touch on the picture: 'sleep' (moon + floating Z z), 'star' (time's up, well done),
-  /// 'break' (a palette: go do something fun), 'hi' (a wave). Null: just the hero.
+  /// 'break' (a palette: go do something fun), 'pause' (the parent paused the phone), 'hi' (a wave),
+  /// 'protect' (a shield). Null: just the hero.
   final String? mood;
   const HeroFace(this.character, {super.key, required this.size, this.glow, this.mood});
 
@@ -401,6 +402,7 @@ class HeroFace extends StatelessWidget {
                 'sleep' => '🌙',
                 'star' => '⭐',
                 'break' => '🎨',
+                'pause' => '⏸️',
                 _ => '👋',
               },
               size: badge,
@@ -567,4 +569,80 @@ class _ZzzState extends State<_Zzz> with SingleTickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// Under a new password: three bars and a word. Red "Weak" · amber "Okay" · green "Strong", with one short tip.
+/// Hidden while the field is empty. Listens to [controller] by itself.
+class PasswordStrength extends StatelessWidget {
+  final TextEditingController controller;
+  const PasswordStrength(this.controller, {super.key});
+
+  /// 0 empty · 1 weak · 2 okay · 3 strong. Below the app's rule (8+ characters, a letter and a number) is always weak.
+  static int score(String p) {
+    if (p.isEmpty) return 0;
+    final letters = RegExp(r'[A-Za-z]').hasMatch(p), digits = RegExp(r'\d').hasMatch(p);
+    if (p.length < 8 || !letters || !digits) return 1;
+    var points = 0;
+    if (p.length >= 12) points++;
+    if (RegExp(r'[a-z]').hasMatch(p) && RegExp(r'[A-Z]').hasMatch(p)) points++;
+    if (RegExp(r'[^A-Za-z0-9]').hasMatch(p)) points++;
+    return points >= 2 ? 3 : 2;
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: controller,
+    builder: (context, v, _) {
+      final s = score(v.text);
+      const colors = [Color(0xFFE9EEF5), Color(0xFFE5484D), Color(0xFFF5A524), Color(0xFF1F9D63)];
+      final (word, tip) = switch (s) {
+        1 => ('Weak', 'Use 8+ characters with letters and numbers.'),
+        2 => ('Okay', 'Add a capital letter or a symbol (like ! or #) to make it strong.'),
+        _ => ('Strong', 'Great password!'),
+      };
+      return AnimatedSize(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: s == 0
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        for (var i = 1; i <= 3; i++) ...[
+                          if (i > 1) const SizedBox(width: 6),
+                          Expanded(
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: i <= s ? colors[s] : colors[0],
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 54,
+                          child: Text(
+                            word,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: colors[s]),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(tip, style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7A90))),
+                  ],
+                ),
+              ),
+      );
+    },
+  );
 }

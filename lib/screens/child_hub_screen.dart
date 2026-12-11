@@ -238,7 +238,8 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   int get left => state == 'OPEN' ? (minutesLeft ?? math.max(0, allowed - used)) : 0;
   String get who => widget.kid?.callMe ?? s['kidsCallMe'] as String? ?? l!.kidsCallMe;
   String? myHero; // just changed on C-08 (before the next policy sync)
-  String? get character => myHero ?? widget.kid?.character ?? l?.character ?? s['character'] as String?;
+  String? get character =>
+      myHero ?? widget.kid?.character ?? s['character'] as String? ?? l?.character; // live policy first
   String get first => (widget.kid?.name ?? l!.childName).split(' ').first;
 
   @override
@@ -249,6 +250,10 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     _read();
     sub = GoplayLock.events().listen((m) {
       if (m['type'] == 'state' && mounted) setState(() => s = {...s, ...Map<String, dynamic>.from(m)});
+      if (m['type'] == 'changed' || m['type'] == 'unpaired') {
+        myHero = null; // the parent may have changed the hero: show the server's one
+        _read(); // live: the parent changed something / disconnected
+      }
     });
     again = Timer.periodic(const Duration(seconds: 15), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _read(); // not in the background
@@ -696,35 +701,89 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
           ],
         ),
         const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: _mint, borderRadius: BorderRadius.circular(20)),
-          child: const Row(
-            children: [
-              Text('🎯', style: TextStyle(fontSize: 26)),
-              SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Missions will give you extra time. Coming soon!',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: navy),
+        // Earn more time (missions): Part 2
+        Pressable(
+          onTap: () => toast(context, 'Missions are coming soon! 🎯', info: true, above: 12),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFD43B),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [BoxShadow(color: Color(0xFFE0B100), offset: Offset(0, 5))],
+            ),
+            child: Row(
+              children: [
+                const Text('⭐', style: TextStyle(fontSize: 26)),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Earn more time',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navy),
+                  ),
                 ),
-              ),
-            ],
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'Coming soon',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFF8A6A00)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 14),
-        if (schedules.isEmpty)
-          _Row('🌈', 'No quiet times', 'Your phone follows only your daily limit.')
-        else
-          for (final x in schedules)
-            _Row(
-              _scheduleEmoji(x['name'] as String? ?? ''),
-              x['name'] as String? ?? 'Quiet time',
-              'Phone rests ${x['start']}–${x['end']} · ${_days(x['days'] as List?)}',
-            ),
-        _Row('📞', 'Calls always work', 'Even when your phone is locked, you can call $who.'),
+        const SizedBox(height: 22),
+        const Text(
+          "Today's times",
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: navy),
+        ),
+        const SizedBox(height: 10),
+        ..._todayTimes(schedules),
       ],
     );
+  }
+
+  /// Today's quiet times (bedtime, school …), earliest first; the one running now is marked.
+  List<Widget> _todayTimes(List<Map<String, dynamic>> all) {
+    const keys = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    final today = keys[DateTime.now().weekday - 1];
+    final list = [
+      for (final x in all)
+        if ((x['days'] as List?)?.contains(today) ?? true) x,
+    ]..sort((a, b) => '${a['start']}'.compareTo('${b['start']}'));
+    if (list.isEmpty) {
+      return [_Row('🌈', 'No quiet times today', 'Only your daily limit counts today.')];
+    }
+    int mins(Object? t) {
+      final p = '$t'.split(':');
+      return p.length < 2 ? 0 : (int.tryParse(p[0]) ?? 0) * 60 + (int.tryParse(p[1]) ?? 0);
+    }
+
+    final n = DateTime.now(), now = n.hour * 60 + n.minute;
+    return [
+      for (final x in list)
+        () {
+          final a = mins(x['start']), b = mins(x['end']);
+          final on = a <= b ? now >= a && now < b : now >= a || now < b; // overnight: 21:00–07:00
+          return _Row(
+            _scheduleEmoji(x['name'] as String? ?? ''),
+            on ? '${x['name'] ?? 'Quiet time'} · now' : x['name'] as String? ?? 'Quiet time',
+            'Phone rests ${_time(x['start'])} – ${_time(x['end'])}',
+          );
+        }(),
+    ];
+  }
+
+  /// "21:00" → "9:00 PM"
+  static String _time(Object? t) {
+    final p = '$t'.split(':');
+    if (p.length < 2) return '$t';
+    final h = int.tryParse(p[0]) ?? 0;
+    return '${h % 12 == 0 ? 12 : h % 12}:${p[1]} ${h < 12 ? 'AM' : 'PM'}';
   }
 
   static String _scheduleEmoji(String name) {
@@ -733,16 +792,6 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     if (n.contains('school') || n.contains('مدرس')) return '🎒';
     if (n.contains('study') || n.contains('home')) return '📚';
     return '⏰';
-  }
-
-  static String _days(List<dynamic>? days) {
-    const order = ['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI'];
-    final d = [
-      for (final x in order)
-        if (days?.contains(x) ?? false) x,
-    ];
-    if (d.length == 7 || d.isEmpty) return 'every day';
-    return d.map((x) => x[0] + x.substring(1).toLowerCase()).join(', ');
   }
 }
 

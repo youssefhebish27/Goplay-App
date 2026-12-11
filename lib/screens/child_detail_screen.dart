@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../live.dart';
 import '../fun.dart';
 import '../lang.dart';
 import '../setup.dart';
@@ -137,18 +138,19 @@ class ChildDetailScreen extends StatefulWidget {
   State<ChildDetailScreen> createState() => _ChildDetailScreenState();
 }
 
-class _ChildDetailScreenState extends State<ChildDetailScreen> {
+class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
   Device? device;
   ScreenTime? time;
   bool loaded = false, childMode = false;
 
-  Child get c => widget.child;
+  late Child c = widget.child; // read again on each load: the child may pick a new hero on the phone
   String get first => c.name.split(' ').first;
 
   @override
   void initState() {
     super.initState();
     _load();
+    listenLive(_load, childId: widget.child.id);
   }
 
   Future<void> _load() async {
@@ -157,9 +159,11 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
         Api.devices(c.id).then((d) => d.firstOrNull),
         Api.screenTime(c.id),
         ChildModeStore.uses(c.id),
+        Api.child(c.id).then<Child?>((x) => x).catchError((_) => null),
       ]);
       if (!mounted) return;
       setState(() {
+        if (r[3] != null) c = r[3] as Child;
         device = r[0] as Device?;
         time = r[1] as ScreenTime;
         childMode = r[2] as bool;
@@ -169,6 +173,59 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
       if (mounted) toast(context, e.friendly, error: true, above: 16);
     }
   }
+
+  void _startChildMode() => goTo(
+    context,
+    childModeStart(ChildModeKid(childId: c.id, name: c.name, character: c.character, callMe: widget.callMe)),
+  );
+
+  /// A big, clear way into Child Mode for a child without a phone.
+  Widget _childModeCard() => Pressable(
+    onTap: _startChildMode,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFF7B5CF5), Color(0xFF5B45D9)]),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const [BoxShadow(color: Color(0x335B45D9), blurRadius: 14, offset: Offset(0, 6))],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
+            child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('Start Child Mode', 'ابدأ وضع الطفل'),
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.white),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tr(
+                    '$first plays on your phone. Leaving needs your PIN.',
+                    '$first يلعب على تليفونك. الخروج بالـ PIN بتاعك.',
+                  ),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: Colors.white),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +320,11 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                           color: const Color(0xFF4A3A99),
                           background: const Color(0xFFF1ECFF),
                         ),
+                      ],
+                      // No phone of their own: the child plays on this phone in Child Mode (leaving asks for the PIN)
+                      if (loaded && d == null) ...[
+                        const SizedBox(height: 16),
+                        PopIn(delay: 30, child: _childModeCard()),
                       ],
                       const SizedBox(height: 16),
                       // the 3 stats come with missions and points (Part 2)
@@ -377,20 +439,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                                         filled: true,
                                         onTap: () => goTo(context, ConnectScreen(c, fromHome: true)),
                                       )
-                                    : _HalfButton(
-                                        tr('Child Mode', 'وضع الطفل'),
-                                        onTap: () => goTo(
-                                          context,
-                                          childModeStart(
-                                            ChildModeKid(
-                                              childId: c.id,
-                                              name: c.name,
-                                              character: c.character,
-                                              callMe: widget.callMe,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
+                                    : _HalfButton(tr('Child Mode', 'وضع الطفل'), onTap: _startChildMode),
                               ),
                             ],
                           ),
@@ -652,11 +701,10 @@ class ScreenTimeScreen extends StatefulWidget {
   State<ScreenTimeScreen> createState() => _ScreenTimeScreenState();
 }
 
-class _ScreenTimeScreenState extends State<ScreenTimeScreen> {
+class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
   ScreenTime? t;
-  List<(DateTime, int)>? week;
-  int avg = 0;
-  bool busy = false;
+  UsageWeek? week;
+  bool busy = false, weekApps = false; // Top apps: today or this week
 
   Child get c => widget.child;
   String get first => c.name.split(' ').first;
@@ -665,17 +713,16 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> {
   void initState() {
     super.initState();
     _load();
+    listenLive(_load, childId: widget.child.id);
   }
 
   Future<void> _load() async {
     try {
       final r = await Future.wait([Api.screenTime(c.id), Api.usageWeek(c.id)]);
       if (!mounted) return;
-      final (days, a) = r[1] as (List<(DateTime, int)>, int);
       setState(() {
         t = r[0] as ScreenTime;
-        week = days;
-        avg = a;
+        week = r[1] as UsageWeek;
       });
     } on ApiError catch (e) {
       if (mounted) toast(context, e.friendly, error: true, above: 16);
@@ -739,7 +786,11 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> {
                               ),
                             ),
                             const SizedBox(height: 18),
-                            if (week != null) PopIn(delay: 220, child: _WeekChart(week!, avg)),
+                            if (week != null) ...[
+                              PopIn(delay: 220, child: _topApps(week!)),
+                              const SizedBox(height: 14),
+                              PopIn(delay: 260, child: _WeekChart(week!.days, week!.avgMin)),
+                            ],
                           ],
                         ),
                       ),
@@ -752,8 +803,9 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> {
   }
 
   Widget _usedCard(ScreenTime t) {
-    final share = t.allowedMin == 0 ? 0.0 : (t.usedMin / t.allowedMin).clamp(0.0, 1.0);
     final ok = widget.protectionOk;
+    final open = t.lockState == 'OPEN';
+    final running = open && t.inUse;
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
@@ -761,6 +813,101 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> {
         borderRadius: BorderRadius.circular(24),
         boxShadow: const [BoxShadow(color: Color(0x0D0B1B3F), blurRadius: 14, offset: Offset(0, 4))],
       ),
+      child: LiveUsage(
+        usedMin: t.usedMin,
+        allowedMin: t.allowedMin,
+        running: running,
+        builder: (context, used, left) {
+          final share = t.allowedMin == 0 ? 0.0 : (used / (t.allowedMin * 60)).clamp(0.0, 1.0);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      open ? tr('Time left today', 'الوقت الفاضل النهارده') : tr('Used today', 'اتستخدم النهارده'),
+                      style: const TextStyle(fontSize: 14.5, color: grey, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (ok != null)
+                    Chip2(
+                      ok ? tr('✓ Protected', '✓ محمي') : tr('⚠️ Protection off', '⚠️ الحماية مقفولة'),
+                      color: ok ? green : red,
+                      background: ok ? greenBg : const Color(0xFFFFE9E6),
+                      small: true,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: Text(
+                  open ? clock(left, seconds: running) : clock(used),
+                  key: ValueKey(open),
+                  style: const TextStyle(
+                    fontSize: 38,
+                    fontWeight: FontWeight.w900,
+                    color: navy,
+                    fontFeatures: [FontFeature.tabularFigures()], // the digits don't jump while counting
+                  ),
+                ),
+              ),
+              if (running) ...[
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    const _LiveDot(),
+                    const SizedBox(width: 7),
+                    Text(
+                      tr('$first is on the phone now', '$first ماسك التليفون دلوقتي'),
+                      style: const TextStyle(fontSize: 13.5, color: green, fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 10),
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: share),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, _) => ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: LinearProgressIndicator(
+                    value: v,
+                    minHeight: 12,
+                    backgroundColor: const Color(0xFFE9EEF5),
+                    color: t.lockState == 'TIME_UP' ? red : (share > 0.85 ? const Color(0xFFF59E0B) : blue),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                t.extraMin > 0
+                    ? tr(
+                        'Used ${clock(used)} of ${hm(t.allowedMin)} · +${hm(t.extraMin)} added today',
+                        'استخدم ${clock(used)} من ${hm(t.allowedMin)} · +${hm(t.extraMin)} زيادة النهارده',
+                      )
+                    : tr(
+                        'Used ${clock(used)} of ${hm(t.allowedMin)} today',
+                        'استخدم ${clock(used)} من ${hm(t.allowedMin)} النهارده',
+                      ),
+                style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Top 5 apps (today / this week), from the phone's own records.
+  Widget _topApps(UsageWeek w) {
+    final list = weekApps ? w.week : w.today;
+    final most = list.fold<int>(1, (m, a) => a.min > m ? a.min : m);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -768,53 +915,37 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> {
             children: [
               Expanded(
                 child: Text(
-                  tr('Used today', 'اتستخدم النهارده'),
-                  style: const TextStyle(fontSize: 14.5, color: grey, fontWeight: FontWeight.w700),
+                  tr('Top apps', 'أكتر الأبلكيشنز'),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navy),
                 ),
               ),
-              if (ok != null)
-                Chip2(
-                  ok ? tr('✓ Protected', '✓ محمي') : tr('⚠️ Protection off', '⚠️ الحماية مقفولة'),
-                  color: ok ? green : red,
-                  background: ok ? greenBg : const Color(0xFFFFE9E6),
-                  small: true,
-                ),
+              _Toggle(
+                left: tr('Today', 'النهارده'),
+                right: tr('7 days', '7 أيام'),
+                isRight: weekApps,
+                onChanged: (v) => setState(() => weekApps = v),
+              ),
             ],
           ),
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: t.usedMin.toDouble()),
-            duration: const Duration(milliseconds: 800),
-            curve: Curves.easeOutCubic,
-            builder: (_, v, _) => Text(
-              hm(v.round()),
-              style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w900, color: navy),
-            ),
-          ),
-          const SizedBox(height: 8),
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: share),
-            duration: const Duration(milliseconds: 900),
-            curve: Curves.easeOutCubic,
-            builder: (_, v, _) => ClipRRect(
-              borderRadius: BorderRadius.circular(7),
-              child: LinearProgressIndicator(
-                value: v,
-                minHeight: 12,
-                backgroundColor: const Color(0xFFE9EEF5),
-                color: t.lockState == 'TIME_UP' ? red : blue,
+          const SizedBox(height: 10),
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Text(
+                t?.lockState == 'NO_PHONE'
+                    ? tr("Connect $first's phone to see the apps.", 'اربط تليفون $first عشان تشوف الأبلكيشنز.')
+                    : tr(
+                        'No apps used yet ${weekApps ? 'this week' : 'today'}.',
+                        'مفيش أبلكيشنز اتفتحت ${weekApps ? 'الأسبوع ده' : 'النهارده'} لسه.',
+                      ),
+                style: const TextStyle(fontSize: 14, color: grey),
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            t.extraMin > 0
-                ? tr(
-                    'of ${hm(t.allowedMin)} · +${hm(t.extraMin)} added today',
-                    'من ${hm(t.allowedMin)} · +${hm(t.extraMin)} زيادة النهارده',
-                  )
-                : tr('of ${hm(t.allowedMin)} today', 'من ${hm(t.allowedMin)} النهارده'),
-            style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
-          ),
+            )
+          else
+            for (final (i, a) in list.indexed) ...[
+              if (i > 0) const SizedBox(height: 10),
+              _AppRow(a, share: a.min / most),
+            ],
         ],
       ),
     );
@@ -1012,4 +1143,138 @@ class _HalfButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A green dot that breathes: "on the phone now".
+class _LiveDot extends StatefulWidget {
+  const _LiveDot();
+  @override
+  State<_LiveDot> createState() => _LiveDotState();
+}
+
+class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: Tween(begin: 0.35, end: 1.0).animate(c),
+    child: Container(
+      width: 9,
+      height: 9,
+      decoration: const BoxDecoration(color: green, shape: BoxShape.circle),
+    ),
+  );
+}
+
+/// Two small choices side by side (Today | 7 days).
+class _Toggle extends StatelessWidget {
+  final String left, right;
+  final bool isRight;
+  final ValueChanged<bool> onChanged;
+  const _Toggle({required this.left, required this.right, required this.isRight, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget part(String text, bool on, bool value) => GestureDetector(
+      onTap: () => onChanged(value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: on ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: on ? const [BoxShadow(color: Color(0x140B1B3F), blurRadius: 6, offset: Offset(0, 2))] : null,
+        ),
+        child: Text(
+          text,
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on ? navy : grey),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: const Color(0xFFEFF2F6), borderRadius: BorderRadius.circular(14)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [part(left, !isRight, false), part(right, isRight, true)]),
+    );
+  }
+}
+
+/// One app: icon, name, a bar, the time.
+class _AppRow extends StatelessWidget {
+  final AppUse app;
+  final double share;
+  const _AppRow(this.app, {required this.share});
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = app.icon;
+    final letterColor = Colors.primaries[app.pkg.hashCode.abs() % Colors.primaries.length];
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: icon != null
+                ? Image.memory(icon, fit: BoxFit.cover, gaplessPlayback: true)
+                : ColoredBox(
+                    color: letterColor.withValues(alpha: 0.15),
+                    child: Center(
+                      child: Text(
+                        app.name.characters.first.toUpperCase(),
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: letterColor),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      app.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: navy),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    hm(app.min),
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: grey),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: share.clamp(0.04, 1.0)),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, _) => ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: v,
+                    minHeight: 6,
+                    backgroundColor: const Color(0xFFEFF2F6),
+                    color: blue,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

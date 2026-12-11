@@ -7,6 +7,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.util.Log
 import com.goplay.lock.CairoDay
+import com.goplay.lock.Apps
+import com.goplay.lock.Events
+import com.goplay.lock.Foreground
+import com.goplay.lock.LockStateHolder
+import com.goplay.lock.Screen
 import com.goplay.lock.GuardService
 import com.goplay.lock.Notifs
 import com.goplay.lock.Permissions
@@ -29,11 +34,11 @@ import java.util.concurrent.TimeUnit
  * 401 DEVICE_REVOKED (the parent unpaired) → stop the guard and forget the pairing.
  */
 object PolicySync {
-    private const val EVERY_SEC = 5L
+    private const val EVERY_SEC = 10L // the backup check; the live connection brings changes in about a second
     private const val TAG = "PolicySync"
     private val loop = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var started = false
-    private const val USAGE_EVERY = 12 // × 5 s = once a minute
+    private const val USAGE_EVERY = 3 // × 10 s = every 30 s, so the parent sees time used almost live
     private var ticks = 0
     private var lastSent = ""  // "date:minutes" already sent, so nothing is sent twice
     private var lastDate = ""  // after midnight, yesterday's final number is sent once more
@@ -46,16 +51,72 @@ object PolicySync {
         val ctx = c.applicationContext
         loop.scheduleWithFixedDelay({ runCatching { syncOnce(ctx) }.onFailure { Log.w(TAG, "sync: ${it.message}") } },
             1, EVERY_SEC, TimeUnit.SECONDS)
+        Thread({ listen(ctx) }, "goplay-live").apply { isDaemon = true }.start()
+    }
+
+    /** Read the policy now (on the sync thread, so two syncs never run at once). */
+    fun syncNow(c: Context) {
+        loop.execute { runCatching { syncOnce(c.applicationContext) }.onFailure { Log.w(TAG, "sync: ${it.message}") } }
+    }
+
+    /**
+     * The live connection: GET /live stays open and the server writes "event: policy" the moment the
+     * parent locks, unlocks, changes a rule or the hero, or disconnects this phone → read the policy at once.
+     * Dropped (Wi-Fi, server restart) → try again after 3 s; the 10 s check above covers the gap.
+     */
+    private fun listen(ctx: Context) {
+        while (true) {
+            val prefs = Prefs.get(ctx)
+            val token = prefs.token()?.takeIf { it.isNotEmpty() && prefs.isActive() }
+            val api = prefs.apiUrl()?.takeIf { it.isNotEmpty() }
+            if (token == null || api == null) { Thread.sleep(5000); continue }
+            try {
+                val conn = (URL("$api/live").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 60_000 // the server pings every 20 s
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "text/event-stream")
+                }
+                try {
+                    when (conn.responseCode) {
+                        200 -> {
+                            Log.i(TAG, "live: connected")
+                            syncNow(ctx) // anything missed while we were away
+                            conn.inputStream.bufferedReader().use { r ->
+                                while (true) {
+                                    val line = r.readLine() ?: break
+                                    if (line.startsWith("event: ")) when (line.removePrefix("event: ").trim()) {
+                                        "policy" -> syncNow(ctx)
+                                        "changed" -> loop.execute { Events.emit(mapOf("type" to "changed")) } // after that sync
+                                    }
+                                    if (prefs.token() != token) break // unpaired or paired again: start over
+                                }
+                            }
+                        }
+                        401 -> syncNow(ctx) // unpaired: the sync stops the guard and forgets the link
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "live: ${e.message}")
+            }
+            Thread.sleep(3000)
+        }
     }
 
     /** POST /child/usage {date, usedMin}: the minutes the guard counted today (and yesterday's last number). */
-    private fun sendUsage(prefs: Prefs, api: String, token: String) {
+    private fun sendUsage(ctx: Context, prefs: Prefs, api: String, token: String) {
         val today = CairoDay.of(TrustedClock.now(prefs))
         val days = if (lastDate.isNotEmpty() && lastDate != today) listOf(lastDate, today) else listOf(today)
         lastDate = today
+        // in use right now (screen on, a counted app in front, not locked): the parent's timer runs live
+        val inUse = runCatching {
+            Screen.inUse(ctx) && !LockStateHolder.state.isLocked && !Apps.isExempt(ctx, Foreground.pkg)
+        }.getOrDefault(false)
         for (date in days) {
             val min = (prefs.usedMs(date) / 60_000).toInt()
-            if ("$date:$min" == lastSent) continue
+            if ("$date:$min:$inUse" == lastSent && !inUse) continue
             val conn = (URL("$api/child/usage").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
@@ -65,8 +126,10 @@ object PolicySync {
                 setRequestProperty("Content-Type", "application/json")
             }
             try {
-                conn.outputStream.use { it.write(JSONObject().put("date", date).put("usedMin", min).toString().toByteArray()) }
-                if (conn.responseCode == 200) lastSent = "$date:$min"
+                conn.outputStream.use {
+                    it.write(JSONObject().put("date", date).put("usedMin", min).put("inUse", inUse && date == today).toString().toByteArray())
+                }
+                if (conn.responseCode == 200) lastSent = "$date:$min:$inUse"
             } finally {
                 conn.disconnect()
             }
@@ -115,6 +178,30 @@ object PolicySync {
         runCatching { nm.notify(PROTECTION_ID, n) }
     }
 
+    private const val REPORT_EVERY = 30 // × 10 s = every 5 minutes (and 10 s after start)
+
+    /** POST /child/usage-report: the last 7 days and the top apps, from Android's own records (UsageReport). */
+    private fun sendReport(ctx: Context, api: String, token: String) {
+        val sp = ctx.getSharedPreferences("goplay_test", Context.MODE_PRIVATE)
+        val sent = sp.getStringSet("iconsSent", emptySet()) ?: emptySet()
+        val (body, nowSent) = UsageReport.build(ctx, sent) ?: return
+        val conn = (URL("$api/child/usage-report").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 8000
+            readTimeout = 15000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json")
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (conn.responseCode == 200) sp.edit().putStringSet("iconsSent", HashSet(nowSent)).apply()
+            else Log.w(TAG, "report: HTTP ${conn.responseCode}")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private const val CH_PROTECTION = "goplay_protection"
     private const val PROTECTION_ID = 9
 
@@ -125,7 +212,8 @@ object PolicySync {
         val api = prefs.apiUrl()?.takeIf { it.isNotEmpty() } ?: return // test mode: no server
 
         if (ticks % USAGE_EVERY == 0) runCatching { checkProtection(ctx, api, token) }.onFailure { Log.w(TAG, "protection: ${it.message}") }
-        if (ticks++ % USAGE_EVERY == 0) runCatching { sendUsage(prefs, api, token) }.onFailure { Log.w(TAG, "usage: ${it.message}") }
+        if (ticks % REPORT_EVERY == 1) runCatching { sendReport(ctx, api, token) }.onFailure { Log.w(TAG, "report: ${it.message}") }
+        if (ticks++ % USAGE_EVERY == 0) runCatching { sendUsage(ctx, prefs, api, token) }.onFailure { Log.w(TAG, "usage: ${it.message}") }
 
         val conn = (URL("$api/child/policy").openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000
@@ -143,6 +231,10 @@ object PolicySync {
                         Log.i(TAG, "policy v${data.optInt("version")} manualLock=${data.opt("manualLock")}")
                         GuardService.kick(ctx)
                     }
+                    if (old?.optJSONObject("child")?.optString("character") != data.optJSONObject("child")?.optString("character")) {
+                        GuardService.kick(ctx) // the guard re-reads the policy (the hero) first…
+                        Events.emit(mapOf("type" to "changed")) // …then the child's screen shows the new hero
+                    }
                 }
                 401 -> {
                     Log.i(TAG, "device revoked: unpaired by the parent")
@@ -151,6 +243,7 @@ object PolicySync {
                     Wall.hide()
                     prefs.clear()
                     ctx.getSharedPreferences("goplay_test", Context.MODE_PRIVATE).edit().remove("pairing").apply()
+                    Events.emit(mapOf("type" to "unpaired")) // an open GoPlay goes back to the start at once
                 }
                 else -> Log.w(TAG, "HTTP ${conn.responseCode}")
             }

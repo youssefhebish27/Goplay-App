@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../live.dart';
 import '../lang.dart';
 import '../setup.dart';
 import '../store.dart';
@@ -39,23 +40,40 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with LiveReload {
   Me? me;
   List<_Kid>? kids;
   String? error;
   int tab = 0; // 0 Home · 1 Settings
   Timer? refresh;
+  int unread = 0; // the red number on the bell
+  StreamSubscription<LiveEvent>? notices;
+  static const _device = MethodChannel('goplay_test/device');
 
   @override
   void initState() {
     super.initState();
     _load();
-    refresh = Timer.periodic(const Duration(seconds: 30), (_) => _load(quiet: true));
+    listenLive(() => _load(quiet: true)); // live: a phone locked, a hero changed, time used …
+    // A new bell item: a phone notification on this (the parent's) phone, and the bell number goes up
+    notices = Live.events.where((e) => e.type == 'notification').listen((e) {
+      final n = Notice.fromJson({...e.data, 'readAt': null});
+      final (_, title, text) = NoticeCard.text(n);
+      unawaited(
+        _device
+            .invokeMethod('notify', {'id': n.id, 'title': title, 'text': text, 'alert': n.type == 'PROTECTION_OFF'})
+            .catchError((_) {}),
+      );
+      if (mounted) setState(() => unread++);
+    });
+    unawaited(_device.invokeMethod('askNotifications').catchError((_) {})); // Android 13+: allow notifications
+    refresh = Timer.periodic(const Duration(seconds: 60), (_) => _load(quiet: true)); // backup
   }
 
   @override
   void dispose() {
     refresh?.cancel();
+    notices?.cancel();
     super.dispose();
   }
 
@@ -63,6 +81,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _load({bool quiet = false}) async {
     if (!quiet) setState(() => error = null);
     try {
+      unawaited(
+        Api.notifications()
+            .then((l) {
+              if (mounted) setState(() => unread = l.where((n) => !n.read).length);
+            })
+            .catchError((_) {}),
+      );
       final results = await Future.wait([Api.me(), Api.children()]);
       final m = results[0] as Me, children = results[1] as List<Child>;
       final list = await Future.wait([
@@ -227,8 +252,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 borderRadius: BorderRadius.circular(18),
                 child: IconButton(
                   padding: const EdgeInsets.all(12),
-                  onPressed: () => Navigator.of(context).push(fadeRoute<void>(const NotificationsScreen())),
-                  icon: const Icon(Icons.notifications_none_rounded, color: navy, size: 28),
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .push(fadeRoute<void>(const NotificationsScreen()))
+                          .then((_) => _load(quiet: true)),
+                  icon: Badge(
+                    isLabelVisible: unread > 0,
+                    backgroundColor: red,
+                    label: Text(unread > 9 ? '9+' : '$unread', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    child: Icon(
+                      unread > 0 ? Icons.notifications_rounded : Icons.notifications_none_rounded,
+                      color: navy,
+                      size: 28,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -393,10 +430,29 @@ class _ChildCardState extends State<_ChildCard> {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        status,
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: statusColor),
-                      ),
+                      if (state == 'OPEN' && t != null && t.inUse)
+                        LiveUsage(
+                          usedMin: t.usedMin,
+                          allowedMin: t.allowedMin,
+                          running: true,
+                          builder: (_, _, left) => Text(
+                            tr(
+                              '● On the phone · ${clock(left, seconds: true)} left',
+                              '● ماسك التليفون · فاضل ${clock(left, seconds: true)}',
+                            ),
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: statusColor,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          status,
+                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: statusColor),
+                        ),
                     ],
                   ),
                 ),

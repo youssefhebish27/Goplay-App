@@ -84,7 +84,7 @@ class _LockScreenState extends State<LockScreen> {
         ideas: const ['📖 A bedtime story', '🧸 Cuddle time', '🦷 Brush your teeth', '💭 Sweet dreams'],
       ),
       _ => _Look(
-        mood: 'break',
+        mood: s['state'] == 'MANUAL' ? 'pause' : 'break', // the parent paused it: the hero holds a pause sign
         night: false,
         chip: '⏸  Phone break',
         title: 'Time for a little break',

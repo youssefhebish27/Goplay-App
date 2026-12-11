@@ -229,6 +229,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                           onChanged: (_) => _clear('password'),
                         ),
                       ),
+                      PasswordStrength(password),
                       KeyedSubtree(
                         key: _keys['confirm'],
                         child: Field(

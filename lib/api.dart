@@ -2,10 +2,12 @@
 // Build with: --dart-define=API_URL=http://<laptop IP>:5000/api/v1
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'guard.dart';
 import 'lang.dart';
 import 'server.dart';
+import 'live.dart';
 import 'store.dart';
 
 /// The app finds the server on the Wi-Fi by itself (server.dart); --dart-define=API_URL is only the first guess.
@@ -153,8 +155,10 @@ class ScreenTime {
   final int usedMin, allowedMin, limitMin, extraMin; // extra = earned + added by the parent
   final int schoolDayLimitMin, weekendLimitMin;
   final List<String> schedules; // names, e.g. Bedtime
+  final bool inUse; // the child is on the phone right now: the time counts down live
   ScreenTime.fromJson(Map<String, dynamic> j)
     : lockState = j['lockState'] as String,
+      inUse = j['inUse'] == true,
       limitMin = (j['today'] as Map)['limitMin'] as int? ?? 0,
       extraMin = ((j['today'] as Map)['earnedMin'] as int? ?? 0) + ((j['today'] as Map)['bonusMin'] as int? ?? 0),
       schoolDayLimitMin = (j['rules'] as Map?)?['schoolDayLimitMin'] as int? ?? 180,
@@ -167,6 +171,34 @@ class ScreenTime {
       allowedMin = (j['today'] as Map)['allowedMin'] as int;
 
   int get leftMin => (allowedMin - usedMin).clamp(0, allowedMin);
+}
+
+/// One app in "Top apps": its name, minutes and icon (PNG bytes, or null → a letter).
+class AppUse {
+  final String pkg, name;
+  final int min;
+  final Uint8List? icon;
+  AppUse.fromJson(Map<String, dynamic> j)
+    : pkg = j['pkg'] as String,
+      name = j['name'] as String,
+      min = j['min'] as int,
+      icon = j['icon'] == null ? null : base64Decode(j['icon'] as String);
+}
+
+/// The last 7 days (oldest first), the average, and the top 5 apps today and this week.
+class UsageWeek {
+  final List<(DateTime, int)> days;
+  final int avgMin;
+  final List<AppUse> today, week;
+  UsageWeek.fromJson(Map<String, dynamic> d)
+    : days = [for (final x in d['days'] as List) (DateTime.parse(x['date'] as String), x['usedMin'] as int)],
+      avgMin = d['avgMin'] as int,
+      today = [
+        for (final x in ((d['topApps'] as Map?)?['today'] as List? ?? const [])) AppUse.fromJson((x as Map).cast()),
+      ],
+      week = [
+        for (final x in ((d['topApps'] as Map?)?['week'] as List? ?? const [])) AppUse.fromJson((x as Map).cast()),
+      ];
 }
 
 /// A quiet time: the phone is locked from [start] to [end] ("21:00"–"07:00") on [days] ("SUN"…).
@@ -208,12 +240,14 @@ class Notice {
   final String id, type;
   final Map<String, dynamic> data;
   final DateTime at;
+  final DateTime? deletedAt;
   final bool read;
   Notice.fromJson(Map<String, dynamic> j)
     : id = j['id'] as String,
       type = j['type'] as String,
       data = (j['data'] as Map?)?.cast<String, dynamic>() ?? {},
       at = DateTime.parse(j['createdAt'] as String).toLocal(),
+      deletedAt = j['deletedAt'] == null ? null : DateTime.parse(j['deletedAt'] as String).toLocal(),
       read = j['readAt'] != null;
 }
 
@@ -257,6 +291,7 @@ class Api {
   }
 
   static Future<void> logout() async {
+    Live.stop(); // no more live updates for this account
     token = null;
     await Store.remove('token');
   }
@@ -339,11 +374,20 @@ class Api {
 
   // ---- Notifications (P-20 bell) ----
 
-  static Future<List<Notice>> notifications() async => [
-    for (final n in (await _call('GET', '/notifications'))['data'] as List) Notice.fromJson(n as Map<String, dynamic>),
+  /// The bell list, or with [deleted] the "Recently deleted" list (7 days).
+  static Future<List<Notice>> notifications({bool deleted = false}) async => [
+    for (final n in (await _call('GET', '/notifications${deleted ? '?deleted=true' : ''}'))['data'] as List)
+      Notice.fromJson(n as Map<String, dynamic>),
   ];
 
   static Future<void> markRead(String id) => _call('PATCH', '/notifications/$id/read');
+  static Future<void> markAllRead() => _call('POST', '/notifications/read-all');
+
+  /// Swipe → "Recently deleted"; [forever] removes it now.
+  static Future<void> deleteNotice(String id, {bool forever = false}) =>
+      _call('DELETE', '/notifications/$id${forever ? '?forever=true' : ''}');
+  static Future<void> restoreNotice(String id) => _call('POST', '/notifications/$id/restore');
+  static Future<void> emptyDeleted() => _call('DELETE', '/notifications/deleted');
 
   // ---- Interests and rewards (P-07, P-09) ----
 
@@ -386,13 +430,8 @@ class Api {
   // ---- Home: screen time, lock, add time (P-13, P-16, P-16b) ----
 
   /// GET /children/{id}/usage → the last 7 days (oldest first) and the average (P-15 chart)
-  static Future<(List<(DateTime, int)>, int)> usageWeek(String childId) async {
-    final d = (await _call('GET', '/children/$childId/usage'))['data'] as Map<String, dynamic>;
-    return (
-      [for (final x in d['days'] as List) (DateTime.parse(x['date'] as String), x['usedMin'] as int)],
-      d['avgMin'] as int,
-    );
-  }
+  static Future<UsageWeek> usageWeek(String childId) async =>
+      UsageWeek.fromJson((await _call('GET', '/children/$childId/usage'))['data'] as Map<String, dynamic>);
 
   static Future<ScreenTime> screenTime(String childId) async =>
       ScreenTime.fromJson((await _call('GET', '/children/$childId/screen-time'))['data'] as Map<String, dynamic>);

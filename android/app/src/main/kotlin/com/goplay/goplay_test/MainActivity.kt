@@ -58,6 +58,19 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                     result.success(null)
                 }
+                // Parent: a phone notification for a new bell item (it comes over the live connection)
+                "notify" -> {
+                    ParentNotify.show(this, call.argument<String>("id") ?: "", call.argument<String>("title") ?: "GoPlay",
+                        call.argument<String>("text") ?: "", call.argument<Boolean>("alert") == true)
+                    result.success(null)
+                }
+                // Android 13+: ask once to allow notifications (parent phone)
+                "askNotifications" -> {
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 41)
+                    result.success(null)
+                }
                 // P-04 "Open email app": the phone's mail app (Gmail …)
                 "openEmailApp" -> {
                     val mail = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL)

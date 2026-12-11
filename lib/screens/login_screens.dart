@@ -349,7 +349,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   late final email = TextEditingController(text: widget.email);
   String? error, problem;
-  bool busy = false;
+  bool busy = false, noAccount = false;
 
   @override
   void dispose() {
@@ -372,6 +372,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     setState(() {
       error = _emailRx.hasMatch(mail) ? null : 'Enter a valid email, like name@mail.com';
       problem = null;
+      noAccount = false;
     });
     if (error != null) return;
     setState(() => busy = true);
@@ -380,6 +381,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => CheckEmailScreen(email: mail)));
     } on ApiError catch (e) {
       if (!mounted) return;
+      if (e.code == 'EMAIL_NOT_FOUND') {
+        setState(() => noAccount = true);
+        return;
+      }
       setState(
         () => problem = e.status == 429
             ? 'Too many requests. Try again in ${(e.retryAfterSec / 60).ceil()} min.'
@@ -389,6 +394,40 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  /// No account has this email: say so, and offer to create one.
+  Widget _noAccount() => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF6DB),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0xFFFFE29A), width: 1.5),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '🤔  No GoPlay account with this email',
+          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: navy),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Check the spelling, or create a new account.',
+          style: TextStyle(fontSize: 14, color: grey, height: 1.4),
+        ),
+        const SizedBox(height: 10),
+        GestureDetector(
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreateAccountScreen())),
+          child: const Text(
+            'Create an account →',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: blue),
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -425,13 +464,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       icon: Icons.mail_outline_rounded,
                       error: error,
                       onChanged: (_) {
-                        if (error != null || problem != null) {
+                        if (error != null || problem != null || noAccount) {
                           setState(() {
                             error = null;
                             problem = null;
+                            noAccount = false;
                           });
                         }
                       },
+                    ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: noAccount ? _noAccount() : const SizedBox(width: double.infinity),
                     ),
                     const SizedBox(height: 4),
                     BigButton('Send Reset Link', busy: busy, onTap: _send),
@@ -640,7 +685,9 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
       if (mounted) setState(() => checking = false);
     } on ApiError catch (e) {
       if (!mounted) return;
-      if (e.code == 'RESET_LINK_INVALID' || e.code == 'VALIDATION_ERROR') {
+      if (e.code == 'RESET_LINK_USED') {
+        goTo(context, const LinkExpiredScreen(used: true));
+      } else if (e.code == 'RESET_LINK_INVALID' || e.code == 'VALIDATION_ERROR') {
         goTo(context, const LinkExpiredScreen());
       } else {
         setState(() {
@@ -668,8 +715,8 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
       if (mounted) goTo(context, PasswordChangedScreen(email: mail));
     } on ApiError catch (e) {
       if (!mounted) return;
-      if (e.code == 'RESET_LINK_INVALID') {
-        goTo(context, LinkExpiredScreen(email: email ?? ''));
+      if (e.code == 'RESET_LINK_INVALID' || e.code == 'RESET_LINK_USED') {
+        goTo(context, LinkExpiredScreen(email: email ?? '', used: e.code == 'RESET_LINK_USED'));
       } else {
         setState(() => problem = e.friendly);
       }
@@ -751,6 +798,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                               textDirection: TextDirection.ltr,
                               onChanged: (_) => setState(() {}),
                             ),
+                            PasswordStrength(password),
                             Field(
                               'Confirm password',
                               confirm,
@@ -862,11 +910,34 @@ class _EndScreen extends StatelessWidget {
 
 class LinkExpiredScreen extends StatelessWidget {
   final String email;
-  const LinkExpiredScreen({super.key, this.email = ''});
+
+  /// The password was already changed with this link (or a newer link was asked for).
+  final bool used;
+  const LinkExpiredScreen({super.key, this.email = '', this.used = false});
 
   @override
   Widget build(BuildContext context) {
     void toLogin() => goTo(context, LoginScreen(email: email.isEmpty ? null : email));
+    if (used) {
+      return _EndScreen(
+        sticker: 'assets/icons/ic_success.png',
+        title: 'This link was already used',
+        text: 'Your password was changed with it.\nLog in with your new password.',
+        small: 'Asked for a newer link? Use the newest email.',
+        onBack: toLogin,
+        buttons: [
+          BigButton('Log In', onTap: toLogin),
+          const SizedBox(height: 12),
+          BigButton(
+            'Send a new link',
+            outlined: true,
+            onTap: () => Navigator.of(
+              context,
+            ).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => ForgotPasswordScreen(email: email)), (_) => false),
+          ),
+        ],
+      );
+    }
     return _EndScreen(
       sticker: 'assets/icons/ic_hourglass.png',
       title: 'This link has expired',
