@@ -1,6 +1,9 @@
 // Description: The child's phone (ChildDevice): list it for the parent, and unpair it.
 
+import { verifyParentPin } from "../../parents/parents.service.js";
 import { prisma } from "../../../lib/prisma.js";
+import { notifyAboutChild } from "../../notifications/notify.js";
+import { policyChanged } from "../screen-time/screen-time.service.js";
 import { AppError } from "../../../utils/AppError.js";
 import { getOwnChild } from "../../children/children.service.js";
 
@@ -52,5 +55,22 @@ export const reportProtection = async (device, perms) => {
     where: { id: device.id },
     data: { protectionOk: ok, missingPermissions: missing, protectionOffSince: since, lastSeenAt: new Date() },
   });
+  // -> Tell the parent only when it changes (not on every report)
+  if (device.protectionOk && !ok) await notifyAboutChild(device.childId, "PROTECTION_OFF", { missing });
+  if (!device.protectionOk && ok) await notifyAboutChild(device.childId, "PROTECTION_ON");
   return { protectionOk: ok, missing };
+};
+
+// -> The child picks their own hero (from their phone, device token)
+export const setCharacter = async (childId, character) => {
+  const child = await prisma.child.update({ where: { id: childId }, data: { character }, select: { id: true, name: true, character: true } });
+  await policyChanged(childId); // the lock screen shows the new hero after the next sync
+  return child;
+};
+
+// -> POST /child/verify-pin: the Parent PIN typed on the child's phone
+export const verifyChildPin = async (childId, pin) => {
+  const child = await prisma.child.findUnique({ where: { id: childId }, select: { parentId: true } });
+  if (!child) throw new AppError(404, "CHILD_NOT_FOUND", "Child not found");
+  return verifyParentPin(child.parentId, { pin });
 };

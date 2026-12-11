@@ -6,6 +6,10 @@ export const lock = async (req, res) => {
   res.status(201).json({ data: await service.lockNow(req.user.sub, req.params.id, req.body.minutes) });
 };
 
+export const addTime = async (req, res) => {
+  res.status(201).json({ data: await service.addTime(req.user.sub, req.params.id, req.body.minutes) });
+};
+
 export const unlock = async (req, res) => {
   await service.unlock(req.user.sub, req.params.id);
   res.status(204).end();
@@ -13,6 +17,18 @@ export const unlock = async (req, res) => {
 
 export const screenTime = async (req, res) => {
   res.json({ data: await service.screenTime(req.user.sub, req.params.id) });
+};
+
+export const usage = async (req, res) => {
+  res.json({ data: await service.saveUsage(req.device, req.body.date, req.body.usedMin, req.body.inUse) });
+};
+
+export const usageReport = async (req, res) => {
+  res.json({ data: await service.saveUsageReport(req.device, req.body.days, req.body.icons) });
+};
+
+export const usageWeek = async (req, res) => {
+  res.json({ data: await service.usageWeek(req.user.sub, req.params.id) });
 };
 
 export const policy = async (req, res) => {

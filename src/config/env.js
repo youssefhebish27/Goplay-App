@@ -5,6 +5,7 @@ const envSchema = z.object({
   DIRECT_URL: z.string().url(),
   JWT_SECRET: z.string().min(10),
   PORT: z.string().default("5000"),
+  GOOGLE_CLIENT_ID: z.string().optional(), // Google log in; without it /auth/google-auth answers 503
 });
 
 const _env = envSchema.safeParse(process.env);

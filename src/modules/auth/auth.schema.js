@@ -14,6 +14,7 @@ export const registerSchema = z.object({
     // -> Password must be at least 8 chars and contain both letters and numbers
     password: z.string()
       .min(8, "Password must be at least 8 characters")
+      .max(72, "Password is too long")
       .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Password must contain at least one letter and one number"),
   }),
 });
@@ -35,23 +36,25 @@ export const loginSchema = z.object({
 
 export const googleAuthSchema = z.object({
   body: z.object({
-    // -> Must be a valid email format
-    email: z.string().email("Invalid email format"),
-    
-    // -> Name is required to create the account if it doesn't exist
-    name: z.string().min(2, "Name is too short"),
-    
-    // -> Google ID provided by Firebase/Google on the mobile side
-    googleId: z.string().min(1, "Google ID is required"),
+    // -> The ID token the app gets from Google Sign-In. The server checks it with Google.
+    idToken: z.string().min(20, "Send the Google ID token"),
   }),
 });
 
-// Description: Validation rules for refreshing a token.
-// The mobile app must send the current, valid email to get a new token.
-
-export const refreshTokenSchema = z.object({
+// Description: P-03 Forgot password — only a valid email.
+export const forgotPasswordSchema = z.object({
   body: z.object({
-    // -> Email is required to identify which user needs a new token
-    email: z.string().email("Invalid email format"),
+    email: z.string().trim().email("Enter a valid email, like name@mail.com"),
   }),
 });
+
+// Description: P-05 — the token from the email link (+ the new password when saving).
+const resetToken = z.string().min(20, "Bad link").max(200, "Bad link");
+const newPassword = z
+  .string()
+  .min(8, "Use 8+ characters with a letter and a number")
+  .max(72, "Too long")
+  .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Use 8+ characters with a letter and a number");
+
+export const resetCheckSchema = z.object({ body: z.object({ token: resetToken }) });
+export const resetPasswordSchema = z.object({ body: z.object({ token: resetToken, newPassword }) });

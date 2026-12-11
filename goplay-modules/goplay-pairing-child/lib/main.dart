@@ -5,19 +5,33 @@ import 'package:material_ui/material_ui.dart';
 
 import 'hi_screen.dart';
 import 'lock_screen.dart';
+import 'package:goplay_lock/goplay_lock.dart';
+
 import 'pairing_api.dart';
+import 'server.dart';
 import 'theme.dart';
 import 'welcome_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final saved = await Store.load(); // already connected → straight to "Hi Adam!"
+  Server.load = () => Device.read('server');
+  Server.save = (u) => Device.write('server', u);
+  final Widget home = saved == null ? const WelcomeScreen() : HiScreen(saved);
   runApp(MaterialApp(
     title: 'GoPlay_Pairing_Module_Child',
     debugShowCheckedModeBanner: false,
     theme: theme,
     builder: (context, child) => FitScreen(child: child!), // tablets: the same design, bigger
-    home: saved == null ? const WelcomeScreen() : HiScreen(saved),
+    home: testMode
+        ? home
+        : ServerGate(
+            // The laptop's address may have changed: the lock module asks the server at the new one.
+            onReady: () async {
+              if (saved != null) await GoplayLock.start(deviceToken: saved.deviceToken, apiUrl: apiUrl);
+            },
+            child: home,
+          ),
   ));
 }
 

@@ -2,6 +2,7 @@
 // lock now / unlock, and the screen-time page for the parent.
 
 import { prisma } from "../../../lib/prisma.js";
+import { toParent } from "../../../lib/live.js";
 import { AppError } from "../../../utils/AppError.js";
 import { TIMEZONE, cairoDate, isWeekend, scheduleActiveNow } from "../../../utils/time.js";
 import { getOwnChild } from "../../children/children.service.js";
@@ -30,6 +31,7 @@ export const buildPolicy = async (childId) => {
     timezone: TIMEZONE,
     date: today,
     todayLimitMin: isWeekend() ? rule.weekendLimitMin : rule.schoolDayLimitMin,
+    limits: { schoolDayMin: rule.schoolDayLimitMin, weekendMin: rule.weekendLimitMin }, // C-02s / C-07 text
     missionsEarnTime: rule.missionsEarnTime,
     unlockMinutes: rule.unlockMinutes,
     maxEarnedPerDayMin: rule.maxEarnedPerDayMin,
@@ -70,6 +72,14 @@ export const lockNow = async (parentId, childId, minutes) => {
   return { lockedUntil, delivered: false };
 };
 
+// -> P-16b Add time: more minutes for today only (the phone gets it with the next policy)
+export const addTime = async (parentId, childId, minutes) => {
+  await getOwnChild(parentId, childId);
+  await prisma.bonusTime.create({ data: { childId, date: new Date(cairoDate()), minutes } });
+  await policyChanged(childId);
+  return screenTime(parentId, childId);
+};
+
 // -> P-15b Unlock now: ends the manual lock at once
 export const unlock = async (parentId, childId) => {
   await getOwnChild(parentId, childId);
@@ -106,6 +116,7 @@ export const screenTime = async (parentId, childId) => {
     scheduleName: lockState === "SCHEDULE" ? running.name : null,
     delivered: !!device && device.ackedPolicyVersion >= rule.policyVersion,
     today: { usedMin: t.usedMin, limitMin: policy.todayLimitMin, earnedMin: t.earnedMin, bonusMin: t.bonusMin, allowedMin },
+    inUse: !!device && lockState === "OPEN" && usingNow(childId), // the child is on the phone now: the parent's timer runs
     rules: {
       schoolDayLimitMin: rule.schoolDayLimitMin, weekendLimitMin: rule.weekendLimitMin,
       missionsEarnTime: rule.missionsEarnTime, unlockMinutes: rule.unlockMinutes,
@@ -122,6 +133,79 @@ export const screenTime = async (parentId, childId) => {
   };
 };
 
+// -> POST /child/usage: the phone counts the minutes; the server keeps the biggest number it was told
+// for that day (a late or repeated report never lowers it). Only today and yesterday are taken.
+// The phone says every 30 s whether it is being used right now; kept in memory only (it is a live hint for the
+// parent's countdown, not a record). Older than 75 s = not in use.
+const inUseNow = new Map(); // childId → { inUse, at }
+const usingNow = (childId) => {
+  const x = inUseNow.get(childId);
+  return !!x && x.inUse && Date.now() - x.at < 75_000;
+};
+
+export const saveUsage = async (device, date, usedMin, inUse) => {
+  if (inUse !== undefined) inUseNow.set(device.childId, { inUse, at: Date.now() });
+  const today = cairoDate();
+  const yesterday = cairoDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  if (date !== today && date !== yesterday) throw new AppError(400, "BAD_DATE", "Only today or yesterday");
+  const key = { childId_date: { childId: device.childId, date: new Date(date) } };
+  const old = await prisma.usageDay.findUnique({ where: key });
+  if (!old) await prisma.usageDay.create({ data: { childId: device.childId, date: new Date(date), usedMin } });
+  else if (usedMin > old.usedMin) await prisma.usageDay.update({ where: key, data: { usedMin } });
+  await prisma.childDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
+  return { date, usedMin: Math.max(usedMin, old?.usedMin ?? 0) };
+};
+
+// -> POST /child/usage-report: Android's own records (UsageStatsManager) for up to the last 10 days.
+// Past days: the minutes and the top apps (the minutes never go down). Today: only the top apps; today's
+// minutes come from /child/usage, the same count the lock uses.
+export const saveUsageReport = async (device, days, icons = []) => {
+  const today = cairoDate();
+  const oldest = cairoDate(new Date(Date.now() - 10 * 24 * 60 * 60 * 1000));
+  for (const d of days) {
+    if (d.date > today || d.date < oldest) continue;
+    const key = { childId_date: { childId: device.childId, date: new Date(d.date) } };
+    const old = await prisma.usageDay.findUnique({ where: key });
+    const apps = d.apps.filter((a) => a.min > 0).sort((a, b) => b.min - a.min).slice(0, 10);
+    const usedMin = d.date === today ? (old?.usedMin ?? 0) : Math.max(old?.usedMin ?? 0, d.usedMin);
+    if (!old) await prisma.usageDay.create({ data: { childId: device.childId, date: new Date(d.date), usedMin, apps } });
+    else await prisma.usageDay.update({ where: key, data: { usedMin, apps } });
+  }
+  for (const a of icons) {
+    await prisma.appInfo.upsert({
+      where: { pkg: a.pkg },
+      create: { pkg: a.pkg, name: a.name, icon: a.icon },
+      update: { name: a.name, ...(a.icon && { icon: a.icon }) },
+    });
+  }
+  return { saved: days.length };
+};
+
+const top = (lists, n) => {
+  const sum = new Map();
+  for (const list of lists) for (const a of list ?? []) sum.set(a.pkg, { ...a, min: (sum.get(a.pkg)?.min ?? 0) + a.min });
+  return [...sum.values()].sort((a, b) => b.min - a.min).slice(0, n);
+};
+
+// -> GET /children/:id/usage: the last 7 Cairo days, oldest first, 0 for days with no report (P-15 chart),
+// and the top 5 apps today and this week (name + icon).
+export const usageWeek = async (parentId, childId) => {
+  await getOwnChild(parentId, childId);
+  const days = [...Array(7)].map((_, i) => cairoDate(new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000)));
+  const rows = await prisma.usageDay.findMany({
+    where: { childId, date: { gte: new Date(days[0]), lte: new Date(days[6]) } },
+  });
+  const byDay = Object.fromEntries(rows.map((r) => [r.date.toISOString().slice(0, 10), r]));
+  const list = days.map((date) => ({ date, usedMin: byDay[date]?.usedMin ?? 0 }));
+  const avgMin = Math.round(list.reduce((s, d) => s + d.usedMin, 0) / list.length);
+  const todayApps = top([byDay[days[6]]?.apps], 5);
+  const weekApps = top(rows.map((r) => r.apps), 5);
+  const infos = await prisma.appInfo.findMany({ where: { pkg: { in: [...new Set([...todayApps, ...weekApps].map((a) => a.pkg))] } } });
+  const info = Object.fromEntries(infos.map((i) => [i.pkg, i]));
+  const view = (a) => ({ pkg: a.pkg, name: info[a.pkg]?.name ?? a.name, min: a.min, icon: info[a.pkg]?.icon ?? null });
+  return { days: list, avgMin, topApps: { today: todayApps.map(view), week: weekApps.map(view) } };
+};
+
 // -> GET /child/policy: the phone's sync. It is also the heartbeat and the "got it" ack.
 export const policyForDevice = async (device) => {
   const policy = await buildPolicy(device.childId);
@@ -129,5 +213,10 @@ export const policyForDevice = async (device) => {
     where: { id: device.id },
     data: { lastSeenAt: new Date(), ackedPolicyVersion: policy.version },
   });
+  if (policy.version > device.ackedPolicyVersion) {
+    // the phone has the new rules now (Lock now "delivered"): the parent's screen updates at once
+    const child = await prisma.child.findUnique({ where: { id: device.childId }, select: { parentId: true } });
+    if (child) toParent(child.parentId, "changed", { childId: device.childId });
+  }
   return policy;
 };
