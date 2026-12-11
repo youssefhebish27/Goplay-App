@@ -1,7 +1,11 @@
 // Description: P-04m — the "Reset your GoPlay password" email (HTML + plain text).
 // Built with tables and inline styles so it looks the same in Gmail, Outlook and phone mail apps.
-// Nothing is attached (mail apps show attached pictures as files). The logo comes from our own server
-// (GET /email/logo.png) once it is online on https (PUBLIC_URL); before that the header is a text logo.
+// The logo: from our own server (GET /email/logo.png) once it is online on https (PUBLIC_URL), so nothing
+// is attached. Before that (local testing) it is attached inline (cid:goplay-logo) so it still shows.
+
+import { fileURLToPath } from "node:url";
+
+const LOGO = fileURLToPath(new URL("../../../assets/email/logo.png", import.meta.url));
 
 // -> The logo's web address, only when the server is public (Gmail can't load pictures from a home Wi-Fi)
 const logoUrl = () => {
@@ -19,16 +23,14 @@ const BLUE = "#1E88E5";
 
 /**
  * @param {{ name: string, email: string, link: string, minutes?: number }} p
- * @returns {{ subject: string, html: string, text: string }}
+ * @returns {{ subject: string, html: string, text: string, attachments?: object[] }}
  */
 export const resetPasswordEmail = ({ name, email, link, minutes = 15 }) => {
   const first = esc(String(name || "").trim().split(/\s+/)[0] || "there");
   const url = esc(link);
   const subject = "Reset your GoPlay password";
   const src = logoUrl();
-  const logo = src
-    ? `<img src="${esc(src)}" width="150" alt="GoPlay" style="display:block;width:150px;max-width:150px;height:auto;border:0;">`
-    : `<div style="font-family:${FONT};font-size:38px;line-height:1;font-weight:900;letter-spacing:-0.5px;"><span style="color:${NAVY};">Go</span><span style="color:${BLUE};">Play</span></div>`;
+  const logo = `<img src="${src ? esc(src) : "cid:goplay-logo"}" width="150" alt="GoPlay" style="display:block;width:150px;max-width:150px;height:auto;border:0;">`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -127,5 +129,6 @@ export const resetPasswordEmail = ({ name, email, link, minutes = 15 }) => {
     "GoPlay · Pause the Screen. Start the Adventure.",
   ].join("\n");
 
-  return { subject, html, text };
+  const attachments = src ? undefined : [{ filename: "goplay-logo.png", path: LOGO, cid: "goplay-logo" }];
+  return { subject, html, text, ...(attachments && { attachments }) };
 };
