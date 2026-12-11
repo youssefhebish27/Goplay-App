@@ -4,12 +4,13 @@
 import { Router } from "express";
 import { auth, ownParent } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
-import { parentIdParamSchema, updateParentSchema, updatePinSchema, verifyPinSchema, changePasswordSchema } from "./parents.schema.js";
+import { parentIdParamSchema, updateParentSchema, updatePinSchema, verifyPinSchema, resetPinSchema, changePasswordSchema } from "./parents.schema.js";
 import {
   getParentHandler,
   updateParentHandler,
   updatePinHandler,
   verifyPinHandler,
+  resetPinHandler,
   deleteParentHandler,
   changePasswordHandler,
 } from "./parents.controller.js";
@@ -128,6 +129,35 @@ parentsRouter.patch("/:id/pin", ...me, validate(updatePinSchema), updatePinHandl
  *       429: { description: "PIN_LOCKED - 3 wrong PINs, wait retryAfterSec (60) seconds" }
  */
 parentsRouter.post("/:id/pin/verify", ...me, validate(verifyPinSchema), verifyPinHandler);
+
+/**
+ * @swagger
+ * /api/v1/parents/{id}/pin/reset:
+ *   post:
+ *     summary: Forgot PIN - set a new PIN with the account password (or Google)
+ *     description: "Send the new pin with the account password, or with googleIdToken for an account that logs in with Google. Clears the wrong-PIN wait."
+ *     tags: [Parents]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, description: Your parent id, schema: { type: string } }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [pin]
+ *             properties:
+ *               pin: { type: string, example: "4826" }
+ *               password: { type: string, example: "Secret123" }
+ *               googleIdToken: { type: string, description: "Instead of password, for a Google account" }
+ *     responses:
+ *       200: { description: "The parent (hasPin true)" }
+ *       400: { description: "WEAK_PIN" }
+ *       401: { description: "WRONG_PASSWORD" }
+ *       403: { description: "GOOGLE_MISMATCH - a different Google account" }
+ *       409: { description: "NO_PASSWORD - this account logs in with Google" }
+ */
+parentsRouter.post("/:id/pin/reset", ...me, validate(resetPinSchema), resetPinHandler);
 
 /**
  * @swagger

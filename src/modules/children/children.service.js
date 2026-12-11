@@ -41,7 +41,7 @@ export const deleteChild = async (parentId, childId) => {
 // -> Edit a child (only the fields sent)
 export const updateChild = async (parentId, childId, data) => {
   await getOwnChild(parentId, childId);
-  return prisma.child.update({
+  const child = await prisma.child.update({
     where: { id: childId },
     data: {
       ...(data.name !== undefined && { name: data.name.trim() }),
@@ -51,4 +51,12 @@ export const updateChild = async (parentId, childId, data) => {
     },
     select: childFields,
   });
+  // -> The name and the hero are on the child's phone too: a new policy version makes it show them at once
+  if (data.name !== undefined || data.character !== undefined)
+    await prisma.screenRule.upsert({
+      where: { childId },
+      update: { policyVersion: { increment: 1 } },
+      create: { childId, policyVersion: 2 },
+    });
+  return child;
 };

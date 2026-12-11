@@ -7,6 +7,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { signParentToken } from "../../middleware/auth.js";
+import { verifyGoogleIdToken } from "../../lib/google.js";
 
 const safeParentSelect = {
   id: true,
@@ -18,6 +19,7 @@ const safeParentSelect = {
   kidsCallMe: true,
   notificationPrefs: true,
   pinHash: true, // only to work out hasPin, never sent
+  passwordHash: true, // only to work out hasPassword, never sent
   createdAt: true,
   children: {
     select: {
@@ -48,8 +50,8 @@ export const setupOf = async (parent) => {
 };
 
 const view = async (parent) => {
-  const { pinHash, ...rest } = parent;
-  return { ...rest, hasPin: Boolean(pinHash), setup: await setupOf(parent) };
+  const { pinHash, passwordHash, ...rest } = parent;
+  return { ...rest, hasPin: Boolean(pinHash), hasPassword: Boolean(passwordHash), setup: await setupOf(parent) };
 };
 
 const findParent = async (id) => {
@@ -69,15 +71,15 @@ export const getParentById = async (id) => view(await findParent(id));
 export const updateParent = async (id, data) => {
   const me = await prisma.parent.findUnique({ where: { id }, select: { phone: true } });
   if (!me) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
-  // -> The phone is set once (sign up / first setup) and then stays: it is the number the child calls
-  if (data.phone && me.phone && data.phone !== me.phone)
-    throw new AppError(409, "PHONE_LOCKED", "The phone number can't be changed");
-  // -> One phone number = one account
+  // -> One phone number = one account (the phone can be added later and changed: it is the number the child calls)
   if (data.phone) {
     const other = await prisma.parent.findFirst({ where: { phone: data.phone, NOT: { id } }, select: { id: true } });
     if (other) throw new AppError(409, "PHONE_EXISTS", "This phone number is already used by another account");
   }
   const parent = await prisma.parent.update({ where: { id }, data, select: safeParentSelect });
+  // -> The children's phones show the number and the name to call (lock screen): send them a new policy
+  if (data.phone !== undefined || data.kidsCallMe !== undefined)
+    await prisma.screenRule.updateMany({ where: { child: { parentId: id } }, data: { policyVersion: { increment: 1 } } });
   return view(parent);
 };
 
@@ -99,6 +101,25 @@ export const updateParentPin = async (id, { pin, currentPin }) => {
   }
   if (isWeakPin(pin)) throw new AppError(400, "WEAK_PIN", "Choose a PIN that is harder to guess");
   await prisma.parent.update({ where: { id }, data: { pinHash: await bcrypt.hash(pin, 10) } });
+  return getParentById(id);
+};
+
+// -> Forgot PIN: prove it's the account owner (the account password, or Google for a Google account),
+//    then the new PIN replaces the old one. The wrong-PIN wait is cleared.
+export const resetParentPin = async (id, { pin, password, googleIdToken }) => {
+  const p = await prisma.parent.findUnique({ where: { id }, select: { passwordHash: true, googleId: true } });
+  if (!p) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
+  if (password !== undefined) {
+    if (!p.passwordHash) throw new AppError(409, "NO_PASSWORD", "This account logs in with Google. Confirm with Google.");
+    if (!(await bcrypt.compare(password, p.passwordHash))) throw new AppError(401, "WRONG_PASSWORD", "The password is wrong");
+  } else {
+    const g = await verifyGoogleIdToken(googleIdToken);
+    if (!p.googleId || g.googleId !== p.googleId)
+      throw new AppError(403, "GOOGLE_MISMATCH", "Use the Google account you log in to GoPlay with");
+  }
+  if (isWeakPin(pin)) throw new AppError(400, "WEAK_PIN", "Choose a PIN that is harder to guess");
+  await prisma.parent.update({ where: { id }, data: { pinHash: await bcrypt.hash(pin, 10) } });
+  pinFails.delete(id);
   return getParentById(id);
 };
 

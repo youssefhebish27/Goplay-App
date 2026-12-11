@@ -13,6 +13,7 @@ const streams = new Map(); // "parent:<id>" | "device:<id>" → Set of open resp
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CHILD_URL = new RegExp(`/children/(${UUID})`, "i");
 const DEVICE_URL = new RegExp(`/devices/(${UUID})`, "i");
+const PARENT_URL = new RegExp(`/parents/(${UUID})$`, "i"); // PATCH /parents/:id (not /pin, /password)
 
 const write = (res, type, data) => {
   try {
@@ -87,6 +88,18 @@ export const afterWrites = (req, res, next) => {
       if (req.user.role === "device") {
         const who = await whoToTell({ childId: req.device?.childId });
         if (who) toParent(who.parentId, "changed", { childId: who.childId });
+        return;
+      }
+      // the parent's own account (phone, what the kids call them) → every child's phone reads the policy again
+      if (req.user.role === "parent" && PARENT_URL.test(url)) {
+        const phones = await prisma.childDevice.findMany({
+          where: { revokedAt: null, child: { parentId: req.user.sub } },
+          select: { id: true, childId: true },
+        });
+        for (const d of phones) {
+          toDevice(d.id, "policy", {});
+          toDevice(d.id, "changed", { childId: d.childId });
+        }
         return;
       }
       const who = await before;

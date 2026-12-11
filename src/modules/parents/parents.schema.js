@@ -40,6 +40,14 @@ export const updatePinSchema = z.object({
   }),
 });
 
+// -> Forgot PIN: the new PIN + the account password, or a Google ID token for a Google account
+export const resetPinSchema = z.object({
+  params: parentIdParams,
+  body: z
+    .object({ pin, password: z.string().min(1).max(72).optional(), googleIdToken: z.string().min(20).optional() })
+    .refine((b) => (b.password === undefined) !== (b.googleIdToken === undefined), "Send password or googleIdToken"),
+});
+
 export const verifyPinSchema = z.object({
   params: parentIdParams,
   body: z.object({ pin }),

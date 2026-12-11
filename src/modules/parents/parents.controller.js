@@ -14,6 +14,10 @@ export async function updatePinHandler(req, res) {
   res.json({ data: await parentsService.updateParentPin(req.params.id, req.body) });
 }
 
+export async function resetPinHandler(req, res) {
+  res.json({ data: await parentsService.resetParentPin(req.params.id, req.body) });
+}
+
 export async function verifyPinHandler(req, res) {
   res.json({ data: await parentsService.verifyParentPin(req.params.id, req.body) });
 }
