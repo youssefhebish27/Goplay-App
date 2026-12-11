@@ -122,61 +122,78 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
     }
   }
 
+  /// Back: to the screen before, or to "I'm a Parent / I'm a Child" when this screen was opened on its own
+  /// (the parent disconnected this phone), so the phone is never stuck here.
+  void _back() {
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      goTo(context, const WelcomeScreen());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final canConnect = code.length == 6;
-    return Scaffold(
-      body: SafeArea(
-        child: PhoneWidth(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: BackSquareButton(onTap: busy ? null : () => Navigator.of(context).maybePop()),
-                ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'Connect to your parent',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: navy),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Ask Mum or Dad to open GoPlay and show you the code.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 15, color: grey, height: 1.35),
-                      ),
-                      const SizedBox(height: 18),
-                      _camera(),
-                      if (qrNote != null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          qrNote!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, color: red, fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                      const _OrDivider(),
-                      const SizedBox(height: 16),
-                      _boxes(),
-                      if (error != null) ...[const SizedBox(height: 6), ErrorLine(error!)],
-                    ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !busy) _back(); // Android Back works like the screen's Back
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: PhoneWidth(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: BackSquareButton(onTap: busy ? null : _back),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-                child: BigButton('Connect', busy: busy, onTap: canConnect ? _connect : null),
-              ),
-            ],
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Connect to your parent',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: navy),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Ask Mum or Dad to open GoPlay and show you the code.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 15, color: grey, height: 1.35),
+                        ),
+                        const SizedBox(height: 18),
+                        _camera(),
+                        if (qrNote != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            qrNote!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13, color: red, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        const _OrDivider(),
+                        const SizedBox(height: 16),
+                        _boxes(),
+                        if (error != null) ...[const SizedBox(height: 6), ErrorLine(error!)],
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                  child: BigButton('Connect', busy: busy, onTap: canConnect ? _connect : null),
+                ),
+              ],
+            ),
           ),
         ),
       ),
