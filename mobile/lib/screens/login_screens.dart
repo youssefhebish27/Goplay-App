@@ -672,7 +672,7 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
                                 ),
                                 sending
                                     ? const Padding(
-                                        padding: EdgeInsets.only(left: 10),
+                                        padding: EdgeInsetsDirectional.only(start: 10),
                                         child: SizedBox(
                                           width: 16,
                                           height: 16,

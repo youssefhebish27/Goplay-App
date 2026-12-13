@@ -350,7 +350,7 @@ class OrLine extends StatelessWidget {
   const OrLine({super.key});
 
   @override
-  Widget build(BuildContext context) => const Padding(
+  Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.symmetric(vertical: 16),
     child: Row(
       children: [
@@ -358,7 +358,7 @@ class OrLine extends StatelessWidget {
         Padding(
           padding: EdgeInsets.symmetric(horizontal: 12),
           child: Text(
-            'OR',
+            tr('OR', 'أو'),
             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: grey),
           ),
         ),

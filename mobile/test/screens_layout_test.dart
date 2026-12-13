@@ -7,6 +7,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goplay_test/api.dart';
+import 'package:goplay_test/lang.dart';
+import 'package:goplay_test/screens/login_screens.dart';
 import 'package:goplay_test/screens/child_hub_screen.dart';
 import 'package:goplay_test/screens/child_mode_screens.dart';
 import 'package:goplay_test/screens/child_screens.dart';
@@ -25,6 +27,11 @@ Future<void> _fonts() async {
     if (file.existsSync()) f.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
   }
   await f.load();
+  final ar = FontLoader(arabicFont);
+  for (final w in ['400', '600', '700', '800']) {
+    ar.addFont(Future.value(ByteData.sublistView(File('assets/fonts/BalooBhaijaan2-$w.ttf').readAsBytesSync())));
+  }
+  await ar.load();
 }
 
 void main() {
@@ -82,6 +89,10 @@ void main() {
         ),
       ),
     ),
+    'login': () => const LoginScreen(email: 'parent@example.com'),
+    'forgot_password': () => const ForgotPasswordScreen(),
+    'link_expired': () => const LinkExpiredScreen(email: 'parent@example.com'),
+    'password_changed': () => const PasswordChangedScreen(email: 'parent@example.com'),
     'child_hi': () => const ChildHiScreen(link),
     'protect': () => const ProtectScreen(link),
     'childmode_home': () => const ChildReadyScreen.childMode(kid),
@@ -110,45 +121,56 @@ void main() {
     await HeroFace.loadPoses();
   });
 
-  for (final sc in screens.entries) {
-    for (final sz in sizes.entries) {
-      testWidgets('${sc.key} ${sz.key}', (t) async {
-        t.view.physicalSize = sz.value * 2;
-        t.view.devicePixelRatio = 2;
-        addTearDown(t.view.reset);
-        final key = GlobalKey();
-        await t.runAsync(() async {
-          await t.pumpWidget(
-            RepaintBoundary(
-              key: key,
-              child: MaterialApp(theme: theme, home: sc.value()),
-            ),
-          );
-          for (final e in find.byType(Image).evaluate()) {
-            await precacheImage((e.widget as Image).image, e);
+  for (final lang in ['en', 'ar']) {
+    for (final sc in screens.entries) {
+      for (final sz in sizes.entries) {
+        testWidgets('${sc.key} ${sz.key} $lang', (t) async {
+          Lang.notifier.value = lang;
+          addTearDown(() => Lang.notifier.value = 'en');
+          t.view.physicalSize = sz.value * 2;
+          t.view.devicePixelRatio = 2;
+          addTearDown(t.view.reset);
+          final key = GlobalKey();
+          await t.runAsync(() async {
+            await t.pumpWidget(
+              RepaintBoundary(
+                key: key,
+                child: MaterialApp(
+                  theme: theme,
+                  builder: (_, child) => Directionality(
+                    textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+                    child: child!,
+                  ),
+                  home: sc.value(),
+                ),
+              ),
+            );
+            for (final e in find.byType(Image).evaluate()) {
+              await precacheImage((e.widget as Image).image, e);
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 700)); // PopIn waits on real timers here
+          });
+          for (var i = 0; i < 12; i++) {
+            await t.pump(const Duration(milliseconds: 100));
           }
-          await Future<void>.delayed(const Duration(milliseconds: 700)); // PopIn waits on real timers here
-        });
-        for (var i = 0; i < 12; i++) {
+          await t.runAsync(() async {
+            for (final e in find.byType(Image).evaluate()) {
+              await precacheImage((e.widget as Image).image, e); // pictures that popped in just now
+            }
+          });
           await t.pump(const Duration(milliseconds: 100));
-        }
-        await t.runAsync(() async {
-          for (final e in find.byType(Image).evaluate()) {
-            await precacheImage((e.widget as Image).image, e); // pictures that popped in just now
-          }
+          expect(t.takeException(), isNull);
+          await t.runAsync(() async {
+            final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+            final img = await b.toImage(pixelRatio: 1);
+            final png = await img.toByteData(format: ui.ImageByteFormat.png);
+            final f = File('build/screen_shots/${lang}_${sc.key}_${sz.key}.png')..createSync(recursive: true);
+            f.writeAsBytesSync(png!.buffer.asUint8List());
+          });
+          await t.pumpWidget(const SizedBox());
+          await t.pump(const Duration(seconds: 12)); // let the timers finish
         });
-        await t.pump(const Duration(milliseconds: 100));
-        expect(t.takeException(), isNull);
-        await t.runAsync(() async {
-          final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-          final img = await b.toImage(pixelRatio: 1);
-          final png = await img.toByteData(format: ui.ImageByteFormat.png);
-          final f = File('build/screen_shots/${sc.key}_${sz.key}.png')..createSync(recursive: true);
-          f.writeAsBytesSync(png!.buffer.asUint8List());
-        });
-        await t.pumpWidget(const SizedBox());
-        await t.pump(const Duration(seconds: 12)); // let the timers finish
-      });
+      }
     }
   }
 }

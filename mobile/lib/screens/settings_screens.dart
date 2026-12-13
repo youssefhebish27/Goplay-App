@@ -275,7 +275,7 @@ class _Group extends StatelessWidget {
       children: [
         if (title.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
             child: Text(
               title.toUpperCase(),
               style: const TextStyle(fontSize: 12.5, letterSpacing: 1, fontWeight: FontWeight.w900, color: grey),

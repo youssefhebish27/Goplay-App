@@ -324,47 +324,50 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
     final next = code.length.clamp(0, 5);
     return SizedBox(
       height: 68,
-      child: Stack(
-        children: [
-          Row(
-            children: [
-              for (var i = 0; i < 6; i++)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    child: _Box(
-                      i < code.length ? code[i] : '',
-                      active: focus.hasFocus && i == next,
-                      bad: badCode && error != null,
+      child: Directionality(
+        textDirection: TextDirection.ltr, // a code reads left to right in Arabic too
+        child: Stack(
+          children: [
+            Row(
+              children: [
+                for (var i = 0; i < 6; i++)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: _Box(
+                        i < code.length ? code[i] : '',
+                        active: focus.hasFocus && i == next,
+                        bad: badCode && error != null,
+                      ),
                     ),
                   ),
+              ],
+            ),
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0,
+                child: TextField(
+                  controller: codeCtl,
+                  focusNode: focus,
+                  enabled: !busy,
+                  keyboardType: TextInputType.number,
+                  showCursor: false,
+                  enableInteractiveSelection: false,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                  onChanged: (v) => setState(() {
+                    error = null; // editing a digit takes the red away
+                    lastQr = null;
+                    if (v.length == 6) focus.unfocus();
+                  }),
+                  onSubmitted: (_) => _connect(),
+                  decoration: const InputDecoration(border: InputBorder.none, counterText: ''),
                 ),
-            ],
-          ),
-          Positioned.fill(
-            child: Opacity(
-              opacity: 0,
-              child: TextField(
-                controller: codeCtl,
-                focusNode: focus,
-                enabled: !busy,
-                keyboardType: TextInputType.number,
-                showCursor: false,
-                enableInteractiveSelection: false,
-                autocorrect: false,
-                enableSuggestions: false,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                onChanged: (v) => setState(() {
-                  error = null; // editing a digit takes the red away
-                  lastQr = null;
-                  if (v.length == 6) focus.unfocus();
-                }),
-                onSubmitted: (_) => _connect(),
-                decoration: const InputDecoration(border: InputBorder.none, counterText: ''),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

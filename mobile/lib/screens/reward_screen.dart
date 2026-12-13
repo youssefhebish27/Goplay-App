@@ -215,7 +215,7 @@ class _RewardTile extends StatelessWidget {
                   Text(r.emoji, style: const TextStyle(fontSize: 30)),
                   const Spacer(),
                   Padding(
-                    padding: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsetsDirectional.only(end: 4),
                     child: r.selected
                         ? const CircleAvatar(
                             radius: 13,
