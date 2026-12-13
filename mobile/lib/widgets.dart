@@ -694,3 +694,160 @@ class PasswordStrength extends StatelessWidget {
     },
   );
 }
+
+/// A new notification while the app is open: a card slides down from the top (over every screen), like the
+/// phone's own pop-up. Tap → [onTap]; swipe up or wait 5 s → it goes away.
+void showTopNotice(
+  BuildContext context, {
+  required String emoji,
+  required String title,
+  required String text,
+  bool alert = false,
+  VoidCallback? onTap,
+}) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _topNotice?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => _TopNotice(
+      emoji: emoji,
+      title: title,
+      text: text,
+      alert: alert,
+      onTap: onTap,
+      onGone: () {
+        if (entry.mounted) entry.remove();
+        if (_topNotice == entry) _topNotice = null;
+      },
+    ),
+  );
+  _topNotice = entry;
+  overlay.insert(entry);
+}
+
+OverlayEntry? _topNotice;
+
+class _TopNotice extends StatefulWidget {
+  final String emoji, title, text;
+  final bool alert;
+  final VoidCallback? onTap, onGone;
+  const _TopNotice({
+    required this.emoji,
+    required this.title,
+    required this.text,
+    required this.alert,
+    this.onTap,
+    this.onGone,
+  });
+
+  @override
+  State<_TopNotice> createState() => _TopNoticeState();
+}
+
+class _TopNoticeState extends State<_TopNotice> with SingleTickerProviderStateMixin {
+  late final anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 280))..forward();
+  Timer? auto;
+
+  @override
+  void initState() {
+    super.initState();
+    auto = Timer(const Duration(seconds: 5), _hide);
+  }
+
+  Future<void> _hide() async {
+    auto?.cancel();
+    if (!mounted) return;
+    await anim.reverse();
+    widget.onGone?.call();
+  }
+
+  @override
+  void dispose() {
+    auto?.cancel();
+    anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.alert ? red : blue;
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480), // a centred card on tablets and sideways
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0, -1.3),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+              child: GestureDetector(
+                onTap: () {
+                  _hide();
+                  widget.onTap?.call();
+                },
+                onVerticalDragEnd: (d) {
+                  if ((d.primaryVelocity ?? 0) < 0) _hide();
+                },
+                child: Material(
+                  color: Colors.white,
+                  elevation: 10,
+                  shadowColor: const Color(0x330B1B3F),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(0, 0, 0, 0),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: color.withValues(alpha: 0.3), width: 1.2),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
+                          child: Text(widget.emoji, style: const TextStyle(fontSize: 20)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                widget.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navy),
+                              ),
+                              if (widget.text.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  widget.text,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13, color: grey, height: 1.3),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -58,12 +58,24 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
     // A new bell item: a phone notification on this (the parent's) phone, and the bell number goes up
     notices = Live.events.where((e) => e.type == 'notification').listen((e) {
       final n = Notice.fromJson({...e.data, 'readAt': null});
-      final (_, title, text) = NoticeCard.text(n);
+      final (emoji, title, text) = NoticeCard.text(n);
+      final alert = n.type == 'PROTECTION_OFF';
+      // the phone notification (in the background it pops up and rings; while GoPlay is open it goes in quietly
+      // and the phone rings + buzzes from GoPlay itself) …
       unawaited(
-        _device
-            .invokeMethod('notify', {'id': n.id, 'title': title, 'text': text, 'alert': n.type == 'PROTECTION_OFF'})
-            .catchError((_) {}),
+        _device.invokeMethod('notify', {'id': n.id, 'title': title, 'text': text, 'alert': alert}).catchError((_) {}),
       );
+      // … and, while GoPlay is on the screen, our own card slides down from the top (Xiaomi shows nothing)
+      if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        showTopNotice(
+          context,
+          emoji: emoji,
+          title: title,
+          text: text,
+          alert: alert,
+          onTap: () => Navigator.of(context).push(fadeRoute<void>(const NotificationsScreen())),
+        );
+      }
       if (mounted) setState(() => unread++);
     });
     unawaited(_device.invokeMethod('askNotifications').catchError((_) {})); // Android 13+: allow notifications
@@ -419,6 +431,7 @@ class _ChildCardState extends State<_ChildCard> {
     String status;
     Color statusColor;
     String? sub;
+    IconData? statusIcon; // a drawn icon before the status (the emoji ones look wrong on some phones)
     (String, VoidCallback, bool) button; // label, action, filled
     if (noPhone && k.childMode) {
       status = tr('🚀 Child Mode on this phone', '🚀 وضع الطفل على التليفون ده');
@@ -482,7 +495,8 @@ class _ChildCardState extends State<_ChildCard> {
     if (away != null && !noPhone) {
       final ago = away.inHours >= 1 ? '${away.inHours} h' : '${away.inMinutes} min';
       if (state == 'OPEN' || protectionOff) {
-        status = tr('📴 Not seen for $ago', '📴 مش باين من $ago');
+        status = tr('Not seen for $ago', 'مش باين من $ago');
+        statusIcon = Icons.wifi_off_rounded;
         statusColor = grey;
       }
       sub = tr(
@@ -551,8 +565,19 @@ class _ChildCardState extends State<_ChildCard> {
                           ),
                         )
                       else
-                        Text(
-                          status,
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              if (statusIcon != null) ...[
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Icon(statusIcon, size: 17, color: statusColor),
+                                ),
+                                const TextSpan(text: ' '),
+                              ],
+                              TextSpan(text: status),
+                            ],
+                          ),
                           style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: statusColor),
                         ),
                     ],

@@ -17,6 +17,17 @@ class MainActivity : FlutterActivity() {
     private var linkChannel: MethodChannel? = null
     private var initialLink: String? = null
 
+    // The parent's notifications: GoPlay on the screen → the app shows its own card and rings (see ParentNotify)
+    override fun onResume() {
+        super.onResume()
+        ParentNotify.foreground = true
+    }
+
+    override fun onPause() {
+        ParentNotify.foreground = false
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Full screen also behind the camera notch (no black strip at the top where the status bar was)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
