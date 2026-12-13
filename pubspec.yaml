@@ -1,5 +1,5 @@
 name: goplay_test
-description: "GoPlay test app: the parent's first journey (sign up, PIN, add child, rules, connect) in English and Arabic."
+description: "GoPlay: screen time with missions and rewards. The parent app and the child phone in one app (English and Arabic)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

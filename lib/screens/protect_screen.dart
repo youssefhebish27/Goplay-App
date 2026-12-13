@@ -42,7 +42,7 @@ class Perm {
   });
 }
 
-const _app = 'GoPlay Test';
+const _app = 'GoPlay';
 
 const perms = [
   Perm(

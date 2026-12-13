@@ -1,4 +1,4 @@
-// Child phone (test): C-01 Connect to your parent → C-01s "Hi Ali!".
+// Child phone: C-01 Connect to your parent → C-01s "Hi Ali!".
 // Copied from the child pairing module (goplay-pairing, not changed) and made to fit this app:
 // it calls the real server (POST /child/connect), with no lock / protection part.
 import 'dart:async';
@@ -502,7 +502,7 @@ class ChildHiScreen extends StatelessWidget {
   );
 }
 
-/// Reset (test), the same as the "<" on "Hi Adam" in the child pairing module:
+/// Disconnect this phone (Parent PIN first), the same as the "<" on "Hi Adam" in the child pairing module:
 /// stop the lock, forget the connection on this phone and go back to Welcome.
 /// (In the real app only the parent can unpair.)
 class ResetButton extends StatelessWidget {
@@ -584,7 +584,7 @@ class ResetButton extends StatelessWidget {
     onPressed: () => _reset(context),
     icon: const Icon(Icons.restart_alt, color: grey, size: 20),
     label: const Text(
-      'Reset (test)',
+      'Disconnect this phone',
       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: grey),
     ),
   );
