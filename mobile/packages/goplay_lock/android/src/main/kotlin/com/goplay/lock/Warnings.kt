@@ -47,7 +47,9 @@ object Warnings {
             val at = if (left <= 1) 1 else 5
             val allowed = p.todayLimitMin + p.earnedMin + p.bonusMin
             val key = "time_${allowed}_$at"
-            if (!sp.getBoolean(key, false)) {
+            // the time would end after midnight: the new day's time starts at 00:00, so no lock comes
+            val crossesMidnight = now.plusMinutes(left.toLong()).toLocalDate() != now.toLocalDate()
+            if (!crossesMidnight && !sp.getBoolean(key, false)) {
                 sp.edit().putBoolean(key, true).apply()
                 val rests = now.plusMinutes(left.toLong()).format(HM)
                 show(c, "${mins(left)} left!", "Finish what you're doing. Your phone rests at $rests.", "⏳")
@@ -169,13 +171,15 @@ object Banner {
 
         val statusBar = ctx.resources.getIdentifier("status_bar_height", "dimen", "android")
             .let { if (it > 0) ctx.resources.getDimensionPixelSize(it) else px(24f) }
+        // Phones in portrait: the full width. Tablets and landscape: a card in the middle, like Android's own.
+        val wide = ctx.resources.displayMetrics.widthPixels / dp > 520
         val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            if (wide) px(480f) else WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP; y = statusBar }
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = statusBar }
         runCatching { ctx.getSystemService(WindowManager::class.java).addView(frame, lp) }.onFailure { return@post }
         view = frame
         card.translationY = -px(140f).toFloat()

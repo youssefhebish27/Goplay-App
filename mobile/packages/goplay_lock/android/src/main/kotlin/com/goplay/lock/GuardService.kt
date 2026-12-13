@@ -78,7 +78,14 @@ class GuardService : Service() {
 
         // Count screen time: screen on + unlocked + not GoPlay / calls (BR-03), and not while locked.
         // The time since the last tick is counted by what was true then, for the app that was in front then.
-        val fg = Foreground.pkg
+        var fg = Foreground.pkg
+        // "GoPlay in front" for more than 5 s while no GoPlay screen is really open → the real app
+        if (fg == packageName && !Wall.showing && el - Foreground.at > 5_000) {
+            Foreground.lastResumed(this)?.takeIf { it != fg && !Apps.isTransient(this, it) }?.let {
+                Log.i(TAG, "front was GoPlay, really: $it")
+                Foreground.pkg = it; fg = it
+            }
+        }
         if (counting && delta > 0) prefs.addUsedMs(date, countingPkg, delta)
 
         val local = (prefs.usedMs(date) / 60_000).toInt()

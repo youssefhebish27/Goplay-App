@@ -1,6 +1,8 @@
 package com.goplay.lock
 
 import android.accessibilityservice.AccessibilityService
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,6 +30,9 @@ class GuardAccessibilityService : AccessibilityService() {
             return
         }
         if (Apps.isTransient(this, pkg)) return            // notification shade, keyboard, our own wall
+        // Our own windows that are not a screen (the time-warning banner) must not take "the app in front":
+        // GoPlay is not counted, so the time would stop and the phone would never lock.
+        if (pkg == packageName && e.className?.toString()?.endsWith("Activity") != true) return
         val changed = Foreground.pkg != pkg
         if (changed) Log.d(GuardService.TAG, "front: $pkg")
         Foreground.pkg = pkg
@@ -57,6 +62,27 @@ class GuardAccessibilityService : AccessibilityService() {
 
 object Foreground {
     @Volatile var pkg: String? = null
+        set(v) { if (v != field) at = SystemClock.elapsedRealtime(); field = v }
+    @Volatile var at = 0L; private set
+
+    /**
+     * Android's own record of the last app screen that came to the front (usage access, asked in setup).
+     * Used to double-check when "the app in front" says GoPlay: a missed window event would leave it
+     * there, and GoPlay is never counted or locked, so time would stop and the lock would not come.
+     */
+    @Suppress("DEPRECATION")
+    fun lastResumed(c: Context): String? = runCatching {
+        val um = c.getSystemService(UsageStatsManager::class.java) ?: return null
+        val end = System.currentTimeMillis()
+        val list = um.queryEvents(end - 15 * 60_000, end)
+        val e = UsageEvents.Event()
+        var last: String? = null
+        while (list.hasNextEvent()) {
+            list.getNextEvent(e)
+            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) last = e.packageName
+        }
+        last
+    }.getOrNull()
 }
 
 object Apps {
