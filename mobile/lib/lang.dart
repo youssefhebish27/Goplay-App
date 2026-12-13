@@ -10,11 +10,10 @@ class Lang {
   static bool get ar => notifier.value == 'ar';
   static String get code => notifier.value;
 
-  /// The saved language (the app's start). Nothing saved yet: the phone's own language.
+  /// The saved language (the app's start). Nothing saved yet: Arabic (this is the Arabic copy).
   static Future<void> load() async {
     final saved = await Store.get('lang');
-    final phone = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
-    notifier.value = saved ?? (phone == 'ar' ? 'ar' : 'en');
+    notifier.value = saved ?? 'ar'; // the Arabic copy starts in Arabic
     _tellLock();
   }
 

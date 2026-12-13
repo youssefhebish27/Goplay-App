@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="GoPlay"
+        android:label="GoPlay AR"
         android:usesCleartextTraffic="true"
         android:name=".GoPlayApp"
         android:icon="@mipmap/ic_launcher">
