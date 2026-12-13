@@ -236,7 +236,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
                 child: thisPhone
-                    ? YellowButton('Start Child Mode 🚀', onTap: _startChildMode)
+                    ? YellowButton(tr('Start Child Mode 🚀', 'ابدأ وضع الطفل 🚀'), onTap: _startChildMode)
                     : BigButton(
                         tr('Get a new code', 'كود جديد'),
                         icon: Icons.refresh,

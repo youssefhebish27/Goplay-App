@@ -146,7 +146,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 alignment: Alignment.bottomCenter,
                 child: Padding(
                   padding: EdgeInsets.only(bottom: 20),
-                  child: Text('v1.0 · test', style: TextStyle(fontSize: 12, color: grey)),
+                  child: Text('v1.0', style: TextStyle(fontSize: 12, color: grey)),
                 ),
               ),
             ],
@@ -180,7 +180,10 @@ class _Tagline extends StatelessWidget {
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 6,
-      children: [_half('Pause the Screen.', a, -60), _half('Start the Adventure.', b, 60)],
+      children: [
+        _half(tr('Pause the Screen.', 'وقّف الشاشة.'), a, -60),
+        _half(tr('Start the Adventure.', 'وابدأ المغامرة.'), b, 60),
+      ],
     );
   }
 }

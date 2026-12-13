@@ -570,13 +570,13 @@ class Api {
       throw ApiError(
         res.statusCode,
         err?['code'] as String? ?? 'HTTP_${res.statusCode}',
-        err?['message'] as String? ?? json['message'] as String? ?? 'Something went wrong',
+        err?['message'] as String? ?? json['message'] as String? ?? tr('Something went wrong', 'حصلت مشكلة'),
         err?['details'] is Map<String, dynamic> ? err!['details'] as Map<String, dynamic> : const {},
       );
     } on ApiError {
       rethrow;
     } catch (_) {
-      throw ApiError(0, 'NETWORK', 'No connection');
+      throw ApiError(0, 'NETWORK', tr('No connection', 'مفيش اتصال'));
     }
   }
 }

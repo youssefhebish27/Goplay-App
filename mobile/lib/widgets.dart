@@ -638,9 +638,18 @@ class PasswordStrength extends StatelessWidget {
       final s = score(v.text);
       const colors = [Color(0xFFE9EEF5), Color(0xFFE5484D), Color(0xFFF5A524), Color(0xFF1F9D63)];
       final (word, tip) = switch (s) {
-        1 => ('Weak', 'Use 8+ characters with letters and numbers.'),
-        2 => ('Okay', 'Add a capital letter or a symbol (like ! or #) to make it strong.'),
-        _ => ('Strong', 'Great password!'),
+        1 => (
+          tr('Weak', 'ضعيفة'),
+          tr('Use 8+ characters with letters and numbers.', 'استخدم 8 حروف أو أكتر فيها حروف وأرقام.'),
+        ),
+        2 => (
+          tr('Okay', 'معقولة'),
+          tr(
+            'Add a capital letter or a symbol (like ! or #) to make it strong.',
+            'ضيف حرف كابيتال أو رمز (زي ! أو #) عشان تبقى قوية.',
+          ),
+        ),
+        _ => (tr('Strong', 'قوية'), tr('Great password!', 'كلمة سر ممتازة!')),
       };
       return AnimatedSize(
         duration: const Duration(milliseconds: 200),

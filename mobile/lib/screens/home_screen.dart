@@ -338,12 +338,15 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Add your phone number',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
+                          Text(
+                            tr('Add your phone number', 'ضيف رقم تليفونك'),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
                           ),
                           Text(
-                            'So your kids can call you from a locked phone.',
+                            tr(
+                              'So your kids can call you from a locked phone.',
+                              'عشان ولادك يقدروا يكلموك والتليفون مقفول.',
+                            ),
                             style: TextStyle(
                               fontSize: 13.5,
                               color: navy.withValues(alpha: 0.75),
@@ -418,7 +421,7 @@ class _ChildCardState extends State<_ChildCard> {
       statusColor = const Color(0xFF1B5FA8);
       sub = tr('No time limit in Child Mode', 'مفيش حد للوقت في وضع الطفل');
       button = (
-        'Child Mode',
+        tr('Child Mode', 'وضع الطفل'),
         () => goTo(
           context,
           childModeStart(ChildModeKid(childId: c.id, name: c.name, character: c.character, callMe: widget.callMe)),
@@ -451,7 +454,7 @@ class _ChildCardState extends State<_ChildCard> {
       final until = t!.lockedUntil;
       status = tr('🔒 Locked by you', '🔒 إنت قفلته');
       statusColor = red;
-      final at = until == null ? null : TimeOfDay.fromDateTime(until).format(context);
+      final at = until == null ? null : clockTime('${until.hour}:${until.minute.toString().padLeft(2, '0')}');
       sub = at == null ? tr('Until you unlock it', 'لحد ما تفتحه') : tr('Until $at', 'لحد $at');
       sub = t.delivered
           ? '$sub · ✓ ${tr("$first's phone got it", 'وصل لتليفون $first')}'

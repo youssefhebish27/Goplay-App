@@ -185,7 +185,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                         child: Field(
                           tr('Your name', 'اسمك'),
                           name,
-                          hint: 'Youssef Hebish',
+                          hint: tr('Youssef Hebish', 'يوسف حبيش'),
                           error: errors['name'],
                           onChanged: (_) => _clear('name'),
                         ),
@@ -257,10 +257,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             child: Wrap(
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                const Text('I agree to the ', style: TextStyle(fontSize: 14, color: navy)),
-                                _Link('Terms of Use', () => _openTerms(1)),
-                                const Text(' and ', style: TextStyle(fontSize: 14, color: navy)),
-                                _Link('Privacy Policy', () => _openTerms(0)),
+                                Text(
+                                  tr('I agree to the ', 'أنا موافق على '),
+                                  style: const TextStyle(fontSize: 14, color: navy),
+                                ),
+                                _Link(tr('Terms of Use', 'شروط الاستخدام'), () => _openTerms(1)),
+                                Text(tr(' and ', ' و'), style: const TextStyle(fontSize: 14, color: navy)),
+                                _Link(tr('Privacy Policy', 'سياسة الخصوصية'), () => _openTerms(0)),
                               ],
                             ),
                           ),
@@ -275,17 +278,17 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text(
-                            'Already have an account?',
-                            style: TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
+                          Text(
+                            tr('Already have an account?', 'عندك حساب؟'),
+                            style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
                           ),
                           TextButton(
                             onPressed: () =>
                                 Navigator.of(context)
                                     .pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen())),
-                            child: const Text(
-                              'Log in',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: blue),
+                            child: Text(
+                              tr('Log in', 'ادخل'),
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: blue),
                             ),
                           ),
                         ],
