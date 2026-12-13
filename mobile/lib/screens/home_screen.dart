@@ -471,11 +471,24 @@ class _ChildCardState extends State<_ChildCard> {
     } else if (state == 'SCHEDULE') {
       status = '🌙 ${t?.scheduleName ?? tr('Quiet time', 'وقت راحة')}';
       statusColor = purple;
-      button = (tr('Lock now', 'اقفل دلوقتي'), () => _do(() => lockFlow(context, c)), false);
+      button = (tr('🔒 Lock', '🔒 اقفل'), () => _do(() => lockFlow(context, c)), false);
     } else {
       status = tr('● Open · ${_hm(t?.leftMin ?? 0)} left', '● مفتوح · فاضل ${_hm(t?.leftMin ?? 0)}');
       statusColor = green;
-      button = (tr('🔒 Lock now', '🔒 اقفل دلوقتي'), () => _do(() => lockFlow(context, c)), false);
+      button = (tr('🔒 Lock', '🔒 اقفل'), () => _do(() => lockFlow(context, c)), false);
+    }
+    // The phone stopped checking in (off, no internet, GoPlay removed): say so, instead of a stale "Open"
+    final away = d?.away;
+    if (away != null && !noPhone) {
+      final ago = away.inHours >= 1 ? '${away.inHours} h' : '${away.inMinutes} min';
+      if (state == 'OPEN' || protectionOff) {
+        status = tr('📴 Not seen for $ago', '📴 مش باين من $ago');
+        statusColor = grey;
+      }
+      sub = tr(
+        "$first's phone is off or offline. A lock reaches it when it's back.",
+        'تليفون $first مقفول أو مفيهوش نت. القفل هيوصله أول ما يرجع.',
+      );
     }
 
     final showUsage = t != null && !noPhone;

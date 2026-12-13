@@ -262,9 +262,23 @@ class Device {
   final String id, model;
   final String? androidVersion;
   final bool protectionOk;
-  Device(this.id, this.model, this.androidVersion, this.protectionOk);
-  factory Device.fromJson(Map<String, dynamic> j) =>
-      Device(j['id'] as String, j['model'] as String, j['androidVersion'] as String?, j['protectionOk'] == true);
+  final DateTime? lastSeenAt; // the phone checks in every 10 s while it is on and online
+  Device(this.id, this.model, this.androidVersion, this.protectionOk, [this.lastSeenAt]);
+  factory Device.fromJson(Map<String, dynamic> j) => Device(
+    j['id'] as String,
+    j['model'] as String,
+    j['androidVersion'] as String?,
+    j['protectionOk'] == true,
+    DateTime.tryParse(j['lastSeenAt'] as String? ?? '')?.toLocal(),
+  );
+
+  /// Not heard from for 3+ minutes: the phone is off, offline, or GoPlay was removed. null = it's here.
+  Duration? get away {
+    final at = lastSeenAt;
+    if (at == null) return null;
+    final d = DateTime.now().difference(at);
+    return d.inMinutes >= 3 ? d : null;
+  }
 
   /// "Samsung SM-T585 · Android 8.1.0" (Android gives the maker in small letters: "samsung")
   String get details {
