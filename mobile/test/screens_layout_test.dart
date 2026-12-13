@@ -9,6 +9,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goplay_test/api.dart';
 import 'package:goplay_test/screens/child_hub_screen.dart';
+import 'package:goplay_test/screens/add_child_screen.dart';
+import 'package:goplay_test/screens/connect_screen.dart';
+import 'package:goplay_test/screens/create_account_screen.dart';
+import 'package:goplay_test/screens/delete_account_screen.dart';
+import 'package:goplay_test/screens/hero_screen.dart';
+import 'package:goplay_test/screens/limits_screen.dart';
+import 'package:goplay_test/screens/login_screens.dart';
+import 'package:goplay_test/screens/pin_screens.dart';
+import 'package:goplay_test/screens/reward_screen.dart';
+import 'package:goplay_test/screens/rules_screen.dart';
+import 'package:goplay_test/screens/start_screens.dart';
 import 'package:goplay_test/screens/child_mode_screens.dart';
 import 'package:goplay_test/screens/child_screens.dart';
 import 'package:goplay_test/screens/my_hero_screen.dart';
@@ -63,7 +74,34 @@ void main() {
     'createdAt': DateTime.now().subtract(Duration(minutes: minAgo)).toUtc().toIso8601String(),
     'readAt': read ? DateTime.now().toUtc().toIso8601String() : null,
   });
+  final ali = Child('c1', 'Ali', 'AGE_6_8', 'k3_boy_red', const ['drawing']);
   final screens = <String, Widget Function()>{
+    // every screen a parent or a child meets, first time and every day
+    'language': () => const LanguageScreen(),
+    'welcome': () => const WelcomeScreen(),
+    'onboarding': () => const OnboardingScreen(),
+    'login': () => const LoginScreen(email: 'parent@example.com'),
+    'create_account': () => const CreateAccountScreen(),
+    'account_created': () => const AccountCreatedScreen(),
+    'forgot_password': () => const ForgotPasswordScreen(),
+    'check_email': () => const CheckEmailScreen(email: 'parent@example.com'),
+    'new_password': () => const NewPasswordScreen(token: 't'),
+    'link_expired': () => const LinkExpiredScreen(email: 'parent@example.com'),
+    'password_changed': () => const PasswordChangedScreen(email: 'parent@example.com'),
+    'create_pin': () => const CreatePinScreen(),
+    'pin_ready': () => const PinReadyScreen(),
+    'change_pin': () => const ChangePinScreen(),
+    'add_child': () => const AddChildScreen(),
+    'hero_pick': () => HeroPickScreen(childName: 'Ali', save: (_) async {}, next: (_) => const SizedBox()),
+    'rules': () => const RulesScreen(),
+    'limits': () => LimitsScreen(ali),
+    'connect': () => ConnectScreen(ali),
+    'reward_edit': () => const RewardEditScreen(),
+    'reward_shop': () => RewardShopScreen(ali),
+    'change_password': () => const ChangePasswordScreen(),
+    'add_password': () => const ChangePasswordScreen(add: true),
+    'delete_account': () => const DeleteAccountScreen(),
+    'exit_child_mode': () => const ExitChildModeScreen(kid),
     'privacy': () => const TermsScreen(),
     'terms': () => const TermsScreen(tab: 1),
     'notice_cards': () => Scaffold(

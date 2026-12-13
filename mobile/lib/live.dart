@@ -34,6 +34,21 @@ class Live {
   static HttpClient? _client;
   static bool _running = false;
   static String? _token;
+  static bool _reconnectNow = false;
+  static AppLifecycleListener? _life;
+
+  /// Back from the background: Android may have dropped the connection without a word, so open a fresh one
+  /// now (not after the 60 s timeout) and let every screen reload at once.
+  static void _watchResume() {
+    _life ??= AppLifecycleListener(
+      onResume: () {
+        if (!_running || _token == null) return;
+        _events.add(const LiveEvent('hello', {}));
+        _reconnectNow = true;
+        _client?.close(force: true);
+      },
+    );
+  }
 
   /// Starts (once) for the logged-in parent. Safe to call from every parent screen.
   static void start() {
@@ -42,6 +57,7 @@ class Live {
     if (Api.token == null) return;
     _running = true;
     _token = Api.token;
+    _watchResume();
     unawaited(_loop(_token!));
   }
 
@@ -86,7 +102,11 @@ class Live {
         // no Wi-Fi / server restarting / 60 s without a ping
       }
       _client?.close(force: true);
-      if (_running && _token == token) await Future<void>.delayed(const Duration(seconds: 3));
+      if (_reconnectNow) {
+        _reconnectNow = false; // back from the background: at once
+      } else if (_running && _token == token) {
+        await Future<void>.delayed(const Duration(seconds: 3));
+      }
     }
   }
 }

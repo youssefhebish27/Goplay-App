@@ -36,7 +36,9 @@ import java.util.concurrent.TimeUnit
 object PolicySync {
     private const val EVERY_SEC = 10L // the backup check; the live connection brings changes in about a second
     private const val TAG = "PolicySync"
-    private val loop = Executors.newSingleThreadScheduledExecutor()
+    private val loop = Executors.newSingleThreadScheduledExecutor() // the policy only: a lock never waits
+    private val side = Executors.newSingleThreadExecutor() // time used, the 7-day report, the protection check
+    private val sideBusy = java.util.concurrent.atomic.AtomicBoolean(false) // a slow network: skip, never pile up
     @Volatile private var started = false
     private const val USAGE_EVERY = 3 // × 10 s = every 30 s, so the parent sees time used almost live
     private var ticks = 0
@@ -50,7 +52,7 @@ object PolicySync {
         if (started) return
         started = true
         val ctx = c.applicationContext
-        loop.scheduleWithFixedDelay({ runCatching { syncOnce(ctx) }.onFailure { Log.w(TAG, "sync: ${it.message}") } },
+        loop.scheduleWithFixedDelay({ runCatching { syncOnce(ctx, periodic = true) }.onFailure { Log.w(TAG, "sync: ${it.message}") } },
             1, EVERY_SEC, TimeUnit.SECONDS)
         Thread({ listen(ctx) }, "goplay-live").apply { isDaemon = true }.start()
     }
@@ -208,15 +210,26 @@ object PolicySync {
     private const val CH_PROTECTION = "goplay_protection"
     private const val PROTECTION_ID = 9
 
-    private fun syncOnce(ctx: Context) {
+    /** [periodic]: the 10 s check also sends the time used (on the side thread); a live "policy" event only reads the policy. */
+    private fun syncOnce(ctx: Context, periodic: Boolean = false) {
         val prefs = Prefs.get(ctx)
         if (!prefs.isActive()) return
         val token = prefs.token()?.takeIf { it.isNotEmpty() } ?: return
         val api = prefs.apiUrl()?.takeIf { it.isNotEmpty() } ?: return // test mode: no server
 
-        if (ticks % USAGE_EVERY == 0) runCatching { checkProtection(ctx, api, token) }.onFailure { Log.w(TAG, "protection: ${it.message}") }
-        if (ticks % REPORT_EVERY == 1) runCatching { sendReport(ctx, api, token) }.onFailure { Log.w(TAG, "report: ${it.message}") }
-        if (ticks++ % USAGE_EVERY == 0) runCatching { sendUsage(ctx, prefs, api, token) }.onFailure { Log.w(TAG, "usage: ${it.message}") }
+        if (periodic && sideBusy.compareAndSet(false, true)) {
+            // On their own thread: a slow report (or a slow network) never holds back a lock or unlock.
+            val t = ticks++
+            side.execute {
+              try {
+                if (t % USAGE_EVERY == 0) runCatching { checkProtection(ctx, api, token) }.onFailure { Log.w(TAG, "protection: ${it.message}") }
+                if (t % USAGE_EVERY == 0) runCatching { sendUsage(ctx, prefs, api, token) }.onFailure { Log.w(TAG, "usage: ${it.message}") }
+                if (t % REPORT_EVERY == 1) runCatching { sendReport(ctx, api, token) }.onFailure { Log.w(TAG, "report: ${it.message}") }
+              } finally {
+                sideBusy.set(false)
+              }
+            }
+        }
 
         val conn = (URL("$api/child/policy").openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000

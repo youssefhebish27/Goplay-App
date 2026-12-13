@@ -696,61 +696,85 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: PhoneWidth(
-        child: Column(
-          children: [
-            TopBar(tr('Change Parent PIN', 'غيّر الـ PIN'), onBack: () => Navigator.of(context).pop()),
-            const Spacer(),
-            const Sticker('assets/icons/ic_goldkey.png', size: 96),
-            const SizedBox(height: 12),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: Text(
-                title,
-                key: ValueKey(step),
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: navy),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${step + 1} / 3',
-              style: const TextStyle(color: grey, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 22),
-            PinDots(pin.length, wrong: wrong, busy: busy),
-            SizedBox(
-              height: 40,
-              child: Center(
-                child: Text(
-                  message ?? '',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: red, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-            const Spacer(),
-            PinPad(onDigit: _digit, onDelete: _delete), // typing waits while busy (the dots bounce)
-            if (step == 0)
-              TextButton(
-                onPressed: () async {
-                  final ok = await Navigator.of(context).push<bool>(fadeRoute(const ForgotPinScreen()));
-                  if (ok != true || !context.mounted) return;
-                  toast(context, tr('New PIN saved ✓', 'الـ PIN الجديد اتحفظ ✓'), above: 16);
-                  Navigator.of(context).pop();
-                },
-                child: Text(
-                  tr('Forgot your PIN?', 'نسيت الـ PIN؟'),
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: blue),
-                ),
-              ),
-            const SizedBox(height: 18),
-          ],
+  Widget build(BuildContext context) {
+    final header = <Widget>[
+      const Sticker('assets/icons/ic_goldkey.png', size: 96),
+      const SizedBox(height: 12),
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        child: Text(
+          title,
+          key: ValueKey(step),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: navy),
         ),
       ),
-    ),
-  );
+      const SizedBox(height: 6),
+      Text(
+        '${step + 1} / 3',
+        style: const TextStyle(color: grey, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 22),
+      PinDots(pin.length, wrong: wrong, busy: busy),
+      SizedBox(
+        height: 40,
+        child: Center(
+          child: Text(
+            message ?? '',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: red, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+    ];
+    final pad = <Widget>[
+      PinPad(onDigit: _digit, onDelete: _delete), // typing waits while busy (the dots bounce)
+      if (step == 0)
+        TextButton(
+          onPressed: () async {
+            final ok = await Navigator.of(context).push<bool>(fadeRoute(const ForgotPinScreen()));
+            if (ok != true || !context.mounted) return;
+            toast(context, tr('New PIN saved ✓', 'الـ PIN الجديد اتحفظ ✓'), above: 16);
+            Navigator.of(context).pop();
+          },
+          child: Text(
+            tr('Forgot your PIN?', 'نسيت الـ PIN؟'),
+            style: const TextStyle(fontWeight: FontWeight.w800, color: blue),
+          ),
+        ),
+    ];
+    final size = MediaQuery.sizeOf(context);
+    final sideways = size.width > size.height; // phone or tablet on its side: words left, number pad right
+    return Scaffold(
+      body: SafeArea(
+        child: PhoneWidth(
+          maxWidth: sideways ? 1000 : 560,
+          child: Column(
+            children: [
+              TopBar(tr('Change Parent PIN', 'غيّر الـ PIN'), onBack: () => Navigator.of(context).pop()),
+              Expanded(
+                child: FillScroll(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                  child: sideways
+                      ? Row(
+                          children: [
+                            Expanded(
+                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: header),
+                            ),
+                            Expanded(
+                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: pad),
+                            ),
+                          ],
+                        )
+                      : Column(children: [const Spacer(), ...header, const Spacer(), ...pad]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------

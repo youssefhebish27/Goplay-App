@@ -110,45 +110,49 @@ class _RulesScreenState extends State<RulesScreen> {
                           style: const TextStyle(fontSize: 14.5, color: grey),
                         ),
                         const SizedBox(height: 18),
-                        Container(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                tr('⏳ Daily limit', '⏳ الحد اليومي'),
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy),
-                              ),
-                              const SizedBox(height: 10),
-                              _slider(
-                                d.weekendDifferent
-                                    ? tr('School days · Sun–Thu', 'أيام الدراسة · الأحد–الخميس')
-                                    : tr('Every day', 'كل يوم'),
-                                d.schoolDayMin,
-                                (v) => setState(() => d.schoolDayMin = v),
-                              ),
-                              const Divider(color: line),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                value: d.weekendDifferent,
-                                onChanged: (v) => setState(() => d.weekendDifferent = v),
-                                title: Text(
-                                  tr('Different limit on weekends', 'حد مختلف في الأجازة'),
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: navy),
+                        Material(
+                          // a Material (not a Container): the switch row's tap ripple shows on the white card
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr('⏳ Daily limit', '⏳ الحد اليومي'),
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy),
                                 ),
-                                subtitle: Text(
-                                  tr('Off = the same limit every day', 'مقفول = نفس الحد كل يوم'),
-                                  style: const TextStyle(fontSize: 12.5, color: grey),
-                                ),
-                              ),
-                              if (d.weekendDifferent)
+                                const SizedBox(height: 10),
                                 _slider(
-                                  tr('Weekend · Fri–Sat', 'الأجازة · الجمعة–السبت'),
-                                  d.weekendMin,
-                                  (v) => setState(() => d.weekendMin = v),
+                                  d.weekendDifferent
+                                      ? tr('School days · Sun–Thu', 'أيام الدراسة · الأحد–الخميس')
+                                      : tr('Every day', 'كل يوم'),
+                                  d.schoolDayMin,
+                                  (v) => setState(() => d.schoolDayMin = v),
                                 ),
-                            ],
+                                const Divider(color: line),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: d.weekendDifferent,
+                                  onChanged: (v) => setState(() => d.weekendDifferent = v),
+                                  title: Text(
+                                    tr('Different limit on weekends', 'حد مختلف في الأجازة'),
+                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: navy),
+                                  ),
+                                  subtitle: Text(
+                                    tr('Off = the same limit every day', 'مقفول = نفس الحد كل يوم'),
+                                    style: const TextStyle(fontSize: 12.5, color: grey),
+                                  ),
+                                ),
+                                if (d.weekendDifferent)
+                                  _slider(
+                                    tr('Weekend · Fri–Sat', 'الأجازة · الجمعة–السبت'),
+                                    d.weekendMin,
+                                    (v) => setState(() => d.weekendMin = v),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),

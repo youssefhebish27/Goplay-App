@@ -60,16 +60,22 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   Future<void> _start() async {
     Lang.notifier.value = 'en'; // Arabic is paused for now
     Setup.reset();
+    final next = _decide(); // the phone and the server are asked while the logo plays, not after it
+    await _loadPictures(); // all decoded first, so the animation starts smooth
+    await anim.forward();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final go = await next;
+    if (mounted) await go();
+  }
+
+  /// Where the app opens (S-01). Returns the step to take once the logo has played.
+  Future<Future<void> Function()> _decide() async {
     final link = await ChildLink.load(); // this phone is a connected child phone
     if (link != null) await Guard.refreshServer(link.deviceToken); // the laptop's address may have changed
     final reset = AppLink.resetToken(await AppLink.initial()); // opened from the reset email (P-04m)
-    await _loadPictures(); // all decoded first, so the animation starts smooth
-    await anim.forward();
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
-    if (reset != null) return goTo(context, NewPasswordScreen(token: reset)); // P-05
-    if (link == null) await Store.remove('childPhone'); // not connected any more: the app starts like new
+    if (reset != null) return () async => goTo(context, NewPasswordScreen(token: reset)); // P-05
     if (link == null) {
+      await Store.remove('childPhone'); // not connected any more: the app starts like new
       // a parent who logged in before goes straight back in (Home, or the setup step they stopped at)
       await Api.loadToken();
       if (Api.token != null) {
@@ -77,9 +83,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           final me = await Api.me();
           Setup.reset();
           final kid = await ChildModeKid.saved(); // the app was closed in Child Mode: back to Child Mode
-          if (kid != null && mounted) return goTo(context, childModeStart(kid));
-          if (mounted) await openStep(context, me);
-          return;
+          if (kid != null) return () async => goTo(context, childModeStart(kid));
+          return () => openStep(context, me);
         } on ApiError catch (e) {
           if (e.status == 401 || e.status == 404) await Api.logout(); // password changed / account gone
         } catch (_) {
@@ -87,13 +92,12 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         }
       }
       final seen = await Store.get('onboarded') == '1';
-      if (mounted) goTo(context, seen ? const WelcomeScreen() : const LanguageScreen());
-      return;
+      return () async => goTo(context, seen ? const WelcomeScreen() : const LanguageScreen());
     }
     // child phone: protection not finished → C-02 · finished → the child's screen
     final s = await Guard.permissions();
     final ready = guardKeys.every((k) => s[k] == true);
-    if (mounted) goTo(context, heroFirst(link, (l) => ready ? ChildReadyScreen(l) : ProtectScreen(l)));
+    return () async => goTo(context, heroFirst(link, (l) => ready ? ChildReadyScreen(l) : ProtectScreen(l)));
   }
 
   Future<void> _loadPictures() async {

@@ -60,6 +60,8 @@ class Field extends StatelessWidget {
   final bool bad; // red border without a message under it (P-01y: the message is in the banner)
   final IconData? icon; // a small icon at the end of the field (P-03 mail)
   final FocusNode? focus;
+  final TextInputAction? action; // the keyboard's Next / Done key (Next jumps to the next field)
+  final ValueChanged<String>? onSubmitted;
   const Field(
     this.label,
     this.controller, {
@@ -76,6 +78,8 @@ class Field extends StatelessWidget {
     this.bad = false,
     this.icon,
     this.focus,
+    this.action,
+    this.onSubmitted,
   });
 
   @override
@@ -104,6 +108,8 @@ class Field extends StatelessWidget {
             inputFormatters: formatters,
             textDirection: textDirection,
             onChanged: onChanged,
+            textInputAction: action,
+            onSubmitted: onSubmitted,
             style: const TextStyle(fontSize: 16, color: navy, fontWeight: FontWeight.w600),
             decoration: InputDecoration(
               hintText: hint,
