@@ -209,14 +209,15 @@ class _AllSetScreenState extends State<AllSetScreen> {
 // ───────────────────────────── C-04 Hub · C-07 My time ─────────────────────────────
 
 /// The child's home: on the child's own phone ([link]) or in Child Mode on the parent's phone ([kid]).
-/// Four tabs: Home · My time · Shop (soon) · My photos (soon).
+/// Tabs: Home · My time · Shop (Child Mode: Home · Shop).
 /// In Child Mode there is no lock and no timer (BR-22), and the 🔒 Parent button (and Back) always
 /// asks for the Parent PIN before the parent's own screens come back.
 class ChildReadyScreen extends StatefulWidget {
   final ChildLink? link;
   final ChildModeKid? kid;
-  const ChildReadyScreen(ChildLink this.link, {super.key}) : kid = null;
-  const ChildReadyScreen.childMode(ChildModeKid this.kid, {super.key}) : link = null;
+  final int startTab; // for the screen tests
+  const ChildReadyScreen(ChildLink this.link, {super.key, this.startTab = 0}) : kid = null;
+  const ChildReadyScreen.childMode(ChildModeKid this.kid, {super.key, this.startTab = 0}) : link = null;
 
   @override
   State<ChildReadyScreen> createState() => _ChildReadyScreenState();
@@ -224,7 +225,7 @@ class ChildReadyScreen extends StatefulWidget {
 
 class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBindingObserver {
   Map<String, dynamic> s = {};
-  int tab = 0;
+  late int tab = widget.startTab;
   StreamSubscription<Map<dynamic, dynamic>>? sub;
   Timer? again;
 
@@ -398,20 +399,56 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     );
   }
 
+  /// The tabs: Home · My time · Shop on the child's phone; Home · Shop in Child Mode (no timer there).
+  List<(IconData, IconData, String)> get _tabs => [
+    (Icons.home_outlined, Icons.home_rounded, tr('Home', 'الرئيسية')),
+    if (!childMode) (Icons.timer_outlined, Icons.timer_rounded, tr('My time', 'وقتي')),
+    (Icons.storefront_outlined, Icons.storefront_rounded, tr('Shop', 'المتجر')),
+  ];
+
   @override
   Widget build(BuildContext context) {
     // Locked (by the parent, time's up, bedtime): GoPlay shows the lock screen too, nothing else to open.
     if (!childMode && s.isNotEmpty && state != 'OPEN') return const LockScreen(inApp: true);
+    final tabs = _tabs;
+    final t = tab.clamp(0, tabs.length - 1);
+    final page = t == 0 ? _hub() : (t == 1 && !childMode ? _myTime() : _shopTab());
     return PopScope(
       canPop: false,
-      // Back: in Child Mode → Parent PIN; on the child's phone → leave the app
+      // Back: another tab → Home; Home in Child Mode → Parent PIN; Home on the child's phone → leave the app
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (tab != 0) return setState(() => tab = 0);
         if (childMode) return _parent();
         SystemNavigator.pop();
       },
       child: Scaffold(
-        body: SafeArea(child: PhoneWidth(child: _hub())),
+        body: SafeArea(
+          child: PhoneWidth(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: KeyedSubtree(key: ValueKey(t), child: page),
+            ),
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: t,
+          backgroundColor: Colors.white,
+          indicatorColor: const Color(0xFFFFF1CC),
+          height: 70,
+          onDestinationSelected: (i) {
+            HapticFeedback.selectionClick();
+            setState(() => tab = i);
+          },
+          destinations: [
+            for (final d in tabs)
+              NavigationDestination(
+                icon: Icon(d.$1),
+                selectedIcon: Icon(d.$2, color: const Color(0xFFB7791F)),
+                label: d.$3,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -445,76 +482,64 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     ),
   );
 
-  // ---- C-04 Hub: one page, top to bottom: hero · time · today's quiet times · coming soon ----
-  Widget _hub() {
-    final schedules = [for (final x in (s['schedules'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
-    return LayoutBuilder(
-      builder: (context, box) {
-        final hero = (box.maxWidth * 0.32).clamp(96.0, 150.0);
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
-          children: [
-            Row(
+  // ---- C-04 Home: the hero says how much time is left, and one time card (tap → My time) ----
+  Widget _hub() => LayoutBuilder(
+    builder: (context, box) {
+      final hero = (box.maxWidth * 0.36).clamp(110.0, 170.0);
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
+        children: [
+          Row(
+            children: [
+              childMode
+                  ? Chip2(
+                      tr("🏠 On $who's phone", '🏠 على تليفون $who'),
+                      color: const Color(0xFF8A5A00),
+                      background: const Color(0xFFFFF1CC),
+                      small: true,
+                    )
+                  : Chip2(tr('✓ Protected', '✓ محمي'), color: green, background: greenBg, small: true),
+              const Spacer(),
+              _roundButton(Icons.face_retouching_natural_rounded, tr('My hero', 'بطلي'), _myHero),
+              if (childMode) ...[
+                const SizedBox(width: 8),
+                _roundButton(
+                  Icons.lock_rounded,
+                  tr('Back to the parent (PIN)', 'رجوع للأب أو الأم (PIN)'),
+                  _parent,
+                  label: tr('Parent', 'الأهل'),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 24),
+          PopIn(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                childMode
-                    ? Chip2(
-                        tr("🏠 On $who's phone", '🏠 على تليفون $who'),
-                        color: const Color(0xFF8A5A00),
-                        background: const Color(0xFFFFF1CC),
-                        small: true,
-                      )
-                    : Chip2(tr('✓ Protected', '✓ محمي'), color: green, background: greenBg, small: true),
-                const Spacer(),
-                _roundButton(Icons.face_retouching_natural_rounded, tr('My hero', 'بطلي'), _myHero),
-                if (childMode) ...[
-                  const SizedBox(width: 8),
-                  _roundButton(
-                    Icons.lock_rounded,
-                    tr('Back to the parent (PIN)', 'رجوع للأب أو الأم (PIN)'),
-                    _parent,
-                    label: tr('Parent', 'الأهل'),
+                GestureDetector(
+                  onTap: _myHero,
+                  child: Bob(
+                    height: 6,
+                    stopAfter: const Duration(seconds: 10),
+                    child: HeroFace(character, size: hero, mood: 'hi'),
                   ),
-                ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: _SpeechBubble(_bubble)),
               ],
             ),
-            const SizedBox(height: 14),
-            PopIn(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  GestureDetector(
-                    onTap: _myHero,
-                    child: Bob(
-                      height: 6,
-                      stopAfter: const Duration(seconds: 10),
-                      child: HeroFace(character, size: hero, mood: 'hi'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: _SpeechBubble(_bubble)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            PopIn(delay: 90, child: childMode ? _freePlay() : _timeCard()),
-            if (!childMode) ...[
-              const SizedBox(height: 22),
-              _title('📅', tr('Today', 'النهارده')),
-              const SizedBox(height: 10),
-              PopIn(delay: 180, child: Column(children: _todayTimes(schedules))),
-            ],
-            const SizedBox(height: 22),
-            PopIn(delay: 220, child: _shop()),
-            const SizedBox(height: 22),
-            _title('✨', tr('Coming soon', 'قريبًا')),
-            const SizedBox(height: 10),
-            PopIn(delay: 270, child: _soonStrip()),
-            if (!childMode) ...[const SizedBox(height: 22), Center(child: ResetButton(link: l!))],
-          ],
-        );
-      },
-    );
-  }
+          ),
+          const SizedBox(height: 24),
+          PopIn(
+            delay: 90,
+            child: childMode ? _freePlay() : Pressable(onTap: () => setState(() => tab = 1), child: _timeCard()),
+          ),
+          if (!childMode) ...[const SizedBox(height: 32), Center(child: ResetButton(link: l!))],
+        ],
+      );
+    },
+  );
 
   Widget _title(String emoji, String text) => Row(
     children: [
@@ -527,106 +552,107 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     ],
   );
 
-  /// The ring with the time left, the numbers next to it, and "Earn more time" (missions, Part 2).
-  Widget _timeCard() {
+  /// The ring with the time left in the middle.
+  Widget _ring(double size) {
     final share = allowed == 0 ? 0.0 : (left / allowed).clamp(0.0, 1.0);
-    final low = left <= 10;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: const [BoxShadow(color: Color(0x120B1B3F), blurRadius: 16, offset: Offset(0, 5))],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 128,
-                height: 128,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: share),
-                  duration: const Duration(milliseconds: 1100),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, v, child) => CustomPaint(
-                    painter: _Ring(v, width: 14, low: low),
-                    child: child,
-                  ),
-                  child: Center(
-                    child: Text(
-                      '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
-                      style: const TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900,
-                        color: navy,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      low ? tr('Almost done!', 'قرّب يخلص!') : tr('Time left today', 'الوقت الفاضل النهارده'),
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        color: low ? const Color(0xFFD9480F) : navy,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      tr('Used ${hm(used)} of ${hm(allowed)}', 'استخدمت ${hm(used)} من ${hm(allowed)}'),
-                      style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w700),
-                    ),
-                    if (allowed > limit) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        tr('+${hm(allowed - limit)} extra today 🎉', '+${hm(allowed - limit)} زيادة النهارده 🎉'),
-                        style: const TextStyle(fontSize: 13.5, color: green, fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Pressable(
-            onTap: () =>
-                toast(context, tr('Missions are coming soon! 🎯', 'المهمات جاية قريب! 🎯'), info: true, above: 12),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-              decoration: BoxDecoration(color: const Color(0xFFFFF6DB), borderRadius: BorderRadius.circular(16)),
-              child: Row(
-                children: [
-                  const Text('⭐', style: TextStyle(fontSize: 20)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      tr('Earn more time with missions', 'اكسب وقت زيادة بالمهمات'),
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navy),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-                    child: Text(
-                      tr('Soon', 'قريبًا'),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF8A6A00)),
-                    ),
-                  ),
-                ],
-              ),
+    return SizedBox(
+      width: size,
+      height: size,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: share),
+        duration: const Duration(milliseconds: 1100),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, child) => CustomPaint(
+          painter: _Ring(v, width: size * 0.11, low: left <= 10),
+          child: child,
+        ),
+        child: Center(
+          child: Text(
+            '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
+            textDirection: TextDirection.ltr,
+            style: TextStyle(
+              fontSize: size * 0.24,
+              fontWeight: FontWeight.w900,
+              color: navy,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _timeWords({bool center = false}) {
+    final low = left <= 10;
+    final align = center ? TextAlign.center : TextAlign.start;
+    return Column(
+      crossAxisAlignment: center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        Text(
+          low ? tr('Almost done!', 'قرّب يخلص!') : tr('Time left today', 'الوقت الفاضل النهارده'),
+          textAlign: align,
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: low ? const Color(0xFFD9480F) : navy),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          tr('Used ${hm(used)} of ${hm(allowed)}', 'استخدمت ${hm(used)} من ${hm(allowed)}'),
+          textAlign: align,
+          style: const TextStyle(fontSize: 14.5, color: grey, fontWeight: FontWeight.w700),
+        ),
+        if (allowed > limit) ...[
+          const SizedBox(height: 4),
+          Text(
+            tr('+${hm(allowed - limit)} extra today 🎉', '+${hm(allowed - limit)} زيادة النهارده 🎉'),
+            textAlign: align,
+            style: const TextStyle(fontSize: 14, color: green, fontWeight: FontWeight.w800),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Home: a small ring and the words next to it.
+  Widget _timeCard() => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(26),
+      boxShadow: const [BoxShadow(color: Color(0x120B1B3F), blurRadius: 16, offset: Offset(0, 5))],
+    ),
+    child: Row(
+      children: [
+        _ring(116),
+        const SizedBox(width: 16),
+        Expanded(child: _timeWords()),
+        const Icon(Icons.chevron_right_rounded, color: grey, size: 26),
+      ],
+    ),
+  );
+
+  // ---- C-07 My time: the big ring, and today's quiet times ----
+  Widget _myTime() {
+    final schedules = [for (final x in (s['schedules'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
+      children: [
+        _title('⏳', tr('My time', 'وقتي')),
+        const SizedBox(height: 14),
+        PopIn(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: const [BoxShadow(color: Color(0x120B1B3F), blurRadius: 16, offset: Offset(0, 5))],
+            ),
+            child: Column(children: [_ring(184), const SizedBox(height: 16), _timeWords(center: true)]),
+          ),
+        ),
+        const SizedBox(height: 26),
+        _title('📅', tr('Today', 'النهارده')),
+        const SizedBox(height: 10),
+        PopIn(delay: 120, child: Column(children: _todayTimes(schedules))),
+      ],
     );
   }
 
@@ -651,113 +677,80 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     ),
   );
 
-  /// C-05 Reward Shop: the parent's rewards, cheapest first. To look at only for now: stars come
+  /// C-16 Reward Shop: the parent's rewards, cheapest first. To look at only for now: stars come
   /// with missions (Part 2), so every reward shows how many stars it needs.
-  Widget _shop() {
+  Widget _shopTab() {
     final list = rewards;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            _title('🎁', tr('Reward Shop', 'متجر الجوايز')),
-            const Spacer(),
-            Chip2(tr('⭐ 0 stars', '⭐ 0 نجمة'), color: Color(0xFF8A5A00), background: Color(0xFFFFF1CC), small: true),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          tr('Things you can get from $who with your stars', 'حاجات تاخدها من $who بنجومك'),
-          style: const TextStyle(fontSize: 13.5, color: grey, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 10),
-        if (list == null)
-          const SizedBox(height: 150)
-        else if (list.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-            child: Row(
-              children: [
-                const Text('🎁', style: TextStyle(fontSize: 28)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    tr('No rewards yet. Ask $who to add some!', 'مفيش جوايز لسه. اطلب من $who يضيف شوية!'),
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navy),
+    return LayoutBuilder(
+      builder: (context, box) => ListView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
+        children: [
+          Row(
+            children: [
+              Expanded(child: _title('🎁', tr('Reward Shop', 'متجر الجوايز'))),
+              Chip2(
+                tr('⭐ 0 stars', '⭐ 0 نجمة'),
+                color: const Color(0xFF8A5A00),
+                background: const Color(0xFFFFF1CC),
+                small: true,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr('Things you can get from $who with your stars', 'حاجات تاخدها من $who بنجومك'),
+            style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 16),
+          if (list == null)
+            const SizedBox(height: 150)
+          else if (list.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+              child: Row(
+                children: [
+                  const Text('🎁', style: TextStyle(fontSize: 30)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      tr('No rewards yet. Ask $who to add some!', 'مفيش جوايز لسه. اطلب من $who يضيف شوية!'),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navy),
+                    ),
                   ),
-                ),
+                ],
+              ),
+            )
+          else
+            GridView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: box.maxWidth >= 560 ? 3 : 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 176,
+              ),
+              children: [
+                for (final r in list)
+                  _RewardCard(
+                    r.$2,
+                    r.$1,
+                    r.$3,
+                    onTap: () => toast(
+                      context,
+                      tr(
+                        'You need ${r.$3} ⭐ for this. Missions are coming soon to earn stars!',
+                        'محتاج ${r.$3} ⭐ عشان دي. المهمات جاية قريب عشان تكسب نجوم!',
+                      ),
+                      info: true,
+                      above: 12,
+                    ),
+                  ),
               ],
             ),
-          )
-        else
-          SizedBox(
-            height: 168,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              itemCount: list.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => _RewardCard(
-                list[i].$2,
-                list[i].$1,
-                list[i].$3,
-                onTap: () => toast(
-                  context,
-                  tr(
-                    'You need ${list[i].$3} ⭐ for this. Missions are coming soon to earn stars!',
-                    'محتاج ${list[i].$3} ⭐ عشان دي. المهمات جاية قريب عشان تكسب نجوم!',
-                  ),
-                  info: true,
-                  above: 12,
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  /// Missions, messages and photos come in Part 2: one small row instead of empty tabs.
-  Widget _soonStrip() {
-    Widget item(String emoji, String label, String note) => Expanded(
-      child: Pressable(
-        onTap: () => toast(context, note, info: true, above: 12),
-        child: Column(
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-              child: Text(emoji, style: const TextStyle(fontSize: 28)),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: navy),
-            ),
-          ],
-        ),
+        ],
       ),
-    );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        item(
-          '🎯',
-          tr('Missions', 'المهمات'),
-          tr('Fun real-life missions from $who are coming soon!', 'مهمات حلوة في الحقيقة من $who جاية قريب!'),
-        ),
-        item('💬', tr('Messages', 'الرسايل'), tr('Messages from $who are coming soon!', 'رسايل $who جاية قريب!')),
-        item(
-          '📸',
-          tr('Photos', 'الصور'),
-          tr('Your mission photos will live here. Coming soon!', 'صور مهماتك هتبقى هنا. قريبًا!'),
-        ),
-      ],
     );
   }
 
@@ -850,7 +843,6 @@ class _RewardCard extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
     child: Container(
-      width: 136,
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
       decoration: BoxDecoration(
         color: Colors.white,
