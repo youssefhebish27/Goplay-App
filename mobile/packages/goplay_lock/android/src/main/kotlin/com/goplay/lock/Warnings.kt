@@ -50,7 +50,8 @@ object Warnings {
             if (!sp.getBoolean(key, false)) {
                 sp.edit().putBoolean(key, true).apply()
                 val rests = now.plusMinutes(left.toLong()).format(HM)
-                show(c, "${mins(left)} left!", "Finish what you're doing. Your phone rests at $rests.", "⏳")
+                if (ar(c)) show(c, "فاضل ${mins(c, left)}!", "خلّص اللي بتعمله. تليفونك هيرتاح الساعة $rests.", "⏳")
+                else show(c, "${mins(c, left)} left!", "Finish what you're doing. Your phone rests at $rests.", "⏳")
             }
         }
 
@@ -68,19 +69,32 @@ object Warnings {
                 .apply { if (at == 1) putBoolean("sch_${s.name}_${s.start}_5", true) } // set up late: one warning only
                 .apply()
             val bed = listOf("bed", "sleep", "night", "نوم").any { s.name.contains(it, true) }
-            if (bed) show(c, "Bedtime is coming", "Your phone goes to sleep at ${s.start.format(HM)}, in ${mins(min)}. Time to say goodnight!", "🌙", night = true)
-            else show(c, "${s.name} in ${mins(min)}", "Your phone rests at ${s.start.format(HM)}. Time to finish up!", "⏰")
+            val at2 = s.start.format(HM)
+            if (ar(c)) {
+                if (bed) show(c, "ميعاد النوم قرّب", "تليفونك هينام الساعة $at2، بعد ${mins(c, min)}. يلا قول تصبحوا على خير!", "🌙", night = true)
+                else show(c, "${s.name} بعد ${mins(c, min)}", "تليفونك هيرتاح الساعة $at2. يلا خلّص!", "⏰")
+            } else {
+                if (bed) show(c, "Bedtime is coming", "Your phone goes to sleep at $at2, in ${mins(c, min)}. Time to say goodnight!", "🌙", night = true)
+                else show(c, "${s.name} in ${mins(c, min)}", "Your phone rests at $at2. Time to finish up!", "⏰")
+            }
         }
     }
 
-    private fun mins(n: Int) = if (n == 1) "1 minute" else "$n minutes"
+    private fun ar(c: Context) = Prefs.get(c).ar()
+
+    private fun mins(c: Context, n: Int) = if (ar(c)) when (n) {
+        1 -> "دقيقة"
+        2 -> "دقيقتين"
+        in 3..10 -> "$n دقايق"
+        else -> "$n دقيقة"
+    } else if (n == 1) "1 minute" else "$n minutes"
 
     private fun show(c: Context, title: String, text: String, emoji: String, night: Boolean = false) {
         Banner.show(c, "$emoji  $title", text, night) // on top of any app (MIUI hides heads-up notifications by default)
         val nm = c.getSystemService(NotificationManager::class.java)
         runCatching { nm.deleteNotificationChannel(OLD_CH) } // the old loud channel (it popped up twice)
         if (nm.getNotificationChannel(CH) == null)
-            nm.createNotificationChannel(NotificationChannel(CH, "Time warnings", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel(CH, if (ar(c)) "تنبيهات الوقت" else "Time warnings", NotificationManager.IMPORTANCE_DEFAULT))
         val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
             PendingIntent.getActivity(c, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }

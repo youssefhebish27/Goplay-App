@@ -18,7 +18,7 @@ object ParentNotify {
     fun show(c: Context, id: String, title: String, text: String, alert: Boolean) {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null)
-            nm.createNotificationChannel(NotificationChannel(CH, "About your children", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(NotificationChannel(CH, if (com.goplay.lock.Prefs.get(c).ar()) "عن ولادك" else "About your children", NotificationManager.IMPORTANCE_HIGH))
         val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
             PendingIntent.getActivity(c, 2, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }

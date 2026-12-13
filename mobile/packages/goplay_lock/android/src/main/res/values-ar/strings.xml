@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The label stays "GoPlay protection": the setup steps tell the parent to look for that name. -->
+    <string name="goplay_accessibility_description">GoPlay بيستخدم ده عشان يعرف أنهي أبلكيشن مفتوح، ويقفل التليفون لما وقت الشاشة يخلص. مش بيقرا اللي بتكتبه أو بتشوفه.</string>
+</resources>

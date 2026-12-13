@@ -165,16 +165,17 @@ object PolicySync {
             conn.disconnect()
         }
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        val ar = com.goplay.lock.Prefs.get(ctx).ar()
         if (REQUIRED.all { st[it] == true }) { nm.cancel(PROTECTION_ID); return }
         Log.i(TAG, "protection off: $now")
         if (nm.getNotificationChannel(CH_PROTECTION) == null)
-            nm.createNotificationChannel(NotificationChannel(CH_PROTECTION, "GoPlay protection", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(NotificationChannel(CH_PROTECTION, if (ar) "حماية GoPlay" else "GoPlay protection", NotificationManager.IMPORTANCE_HIGH))
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
             PendingIntent.getActivity(ctx, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val n = Notifs.styled(ctx, Notification.Builder(ctx, CH_PROTECTION))
-            .setContentTitle("🛡️ GoPlay needs you")
-            .setContentText("A setting was turned off. Tap to turn it on again.")
+            .setContentTitle(if (ar) "🛡️ GoPlay محتاجك" else "🛡️ GoPlay needs you")
+            .setContentText(if (ar) "في إعداد اتقفل. دوس عشان تشغّله تاني." else "A setting was turned off. Tap to turn it on again.")
             .setOngoing(true)
             .apply { if (open != null) setContentIntent(open) }
             .build()
