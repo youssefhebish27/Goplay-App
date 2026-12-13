@@ -1,5 +1,6 @@
 // Renders the new child screens and the parent Settings at many screen sizes (phone → tablet,
 // portrait and landscape), fails on any overflow, and saves a picture of each (build/screen_shots/*.png).
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -17,6 +18,9 @@ import 'package:goplay_test/screens/terms_screen.dart';
 import 'package:goplay_test/theme.dart';
 import 'package:goplay_test/widgets.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// The child's own phone screens need every permission on (or they go back to C-02).
+var _allOn = false;
 
 Future<void> _fonts() async {
   final f = FontLoader('Nunito');
@@ -85,6 +89,10 @@ void main() {
     'child_hi': () => const ChildHiScreen(link),
     'protect': () => const ProtectScreen(link),
     'childmode_home': () => const ChildReadyScreen.childMode(kid),
+    'childmode_shop': () => const ChildReadyScreen.childMode(kid, startTab: 1),
+    'child_home': () => const ChildReadyScreen(link),
+    'child_time': () => const ChildReadyScreen(link, startTab: 1),
+    'child_shop': () => const ChildReadyScreen(link, startTab: 2),
     'my_hero': () => MyHeroScreen(current: 'k1_boy_yellow', save: (_) async {}),
     'settings': () => Scaffold(
       body: SafeArea(
@@ -103,9 +111,43 @@ void main() {
       // no phone in tests: the protect screen's calls get an empty answer
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         MethodChannel(ch),
-        (call) async => call.method == 'getStatus' || call.method == 'info' ? <String, dynamic>{} : null,
+        (call) async => switch (call.method) {
+          'getStatus' when _allOn => {
+            for (final k in ['accessibility', 'usage', 'overlay', 'battery', 'notifications', 'admin']) k: true,
+          },
+          'getStatus' || 'info' || 'debugInfo' => <String, dynamic>{},
+          'getState' => <String, dynamic>{
+            'state': 'OPEN',
+            'usedMin': 75,
+            'allowedMin': 210,
+            'limitMin': 180,
+            'minutesLeft': 135,
+            'schedules': [
+              {
+                'name': 'School',
+                'start': '08:00',
+                'end': '14:00',
+                'days': ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+              },
+              {
+                'name': 'Bedtime',
+                'start': '21:00',
+                'end': '07:00',
+                'days': ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+              },
+            ],
+          },
+          _ => null,
+        },
       );
     }
+    final pairing = jsonEncode(link.toJson()); // the child's phone is connected
+    final binding = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    binding.setMockMethodCallHandler(
+      const MethodChannel('goplay_test/store'),
+      (call) async => call.method == 'get' && (call.arguments as Map?)?['key'] == 'pairing' ? pairing : null,
+    );
+    binding.setMockMethodCallHandler(const MethodChannel('goplay/lock/events'), (_) async => null);
     await _fonts();
     await HeroFace.loadPoses();
   });
@@ -113,6 +155,7 @@ void main() {
   for (final sc in screens.entries) {
     for (final sz in sizes.entries) {
       testWidgets('${sc.key} ${sz.key}', (t) async {
+        _allOn = sc.key.startsWith('child_');
         t.view.physicalSize = sz.value * 2;
         t.view.devicePixelRatio = 2;
         addTearDown(t.view.reset);
