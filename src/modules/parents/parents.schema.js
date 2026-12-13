@@ -17,6 +17,13 @@ const notificationPrefsSchema = z
 const parentIdParams = z.object({ id: z.string().uuid("Invalid parent ID format") });
 const pin = z.string().regex(/^\d{4}$/, "The PIN is 4 digits");
 
+// The same rule as sign up
+const newPassword = z
+  .string()
+  .min(8, "Password must be at least 8 characters")
+  .max(72, "Password is too long")
+  .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Password must contain at least one letter and one number");
+
 export const parentIdParamSchema = z.object({ params: parentIdParams });
 
 export const updateParentSchema = z.object({
@@ -50,6 +57,12 @@ export const resetPinSchema = z.object({
   body: z.object({ pin, ...proof }).refine(oneProof, "Send password or googleIdToken"),
 });
 
+// -> A Google account adds a password (to log in with the email too, and for Forgot PIN / Delete account)
+export const setPasswordSchema = z.object({
+  params: parentIdParams,
+  body: z.object({ newPassword, googleIdToken: z.string().min(20) }),
+});
+
 // -> Delete the account: the password (or Google) again
 export const deleteParentSchema = z.object({
   params: parentIdParams,
@@ -67,11 +80,7 @@ export const changePasswordSchema = z.object({
   body: z
     .object({
       currentPassword: z.string().min(1, "Type your current password"),
-      newPassword: z
-        .string()
-        .min(8, "Password must be at least 8 characters")
-        .max(72, "Password is too long")
-        .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Password must contain at least one letter and one number"),
+      newPassword,
     })
     .refine((b) => b.currentPassword !== b.newPassword, { message: "The new password is the same as the old one", path: ["newPassword"] }),
 });

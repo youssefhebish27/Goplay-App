@@ -45,6 +45,18 @@ export const buildPolicy = async (childId) => {
   };
 };
 
+// -> C-05 Reward Shop on the child's phone: the parent's rewards, cheapest first (to look at only:
+// stars come with missions in Part 2, so nothing can be bought yet)
+export const rewardsForDevice = async (device) => {
+  const child = await prisma.child.findUnique({ where: { id: device.childId }, select: { parentId: true } });
+  const rewards = await prisma.reward.findMany({
+    where: { parentId: child.parentId, hidden: false },
+    select: { id: true, title: true, emoji: true, points: true },
+    orderBy: [{ points: "asc" }, { createdAt: "asc" }],
+  });
+  return { stars: 0, rewards };
+};
+
 // -> Any change that affects the phone: +1 version. The phone sees it on its next GET /child/policy.
 // (Push through FCM comes later with the notifications module.)
 export const policyChanged = (childId) =>

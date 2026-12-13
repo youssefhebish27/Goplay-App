@@ -4,7 +4,7 @@
 import { Router } from "express";
 import { auth, ownParent } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
-import { parentIdParamSchema, updateParentSchema, updatePinSchema, verifyPinSchema, resetPinSchema, changePasswordSchema, deleteParentSchema } from "./parents.schema.js";
+import { parentIdParamSchema, updateParentSchema, updatePinSchema, verifyPinSchema, resetPinSchema, changePasswordSchema, deleteParentSchema, setPasswordSchema } from "./parents.schema.js";
 import {
   getParentHandler,
   updateParentHandler,
@@ -13,6 +13,7 @@ import {
   resetPinHandler,
   deleteParentHandler,
   changePasswordHandler,
+  setPasswordHandler,
 } from "./parents.controller.js";
 
 export const parentsRouter = Router();
@@ -197,3 +198,31 @@ parentsRouter.post("/:id/pin/reset", ...me, validate(resetPinSchema), resetPinHa
  *       409: { description: "NO_PASSWORD - a Google-only account" }
  */
 parentsRouter.patch("/:id/password", ...me, validate(changePasswordSchema), changePasswordHandler);
+
+/**
+ * @swagger
+ * /api/v1/parents/{id}/password:
+ *   post:
+ *     summary: Add a password (an account made with Google)
+ *     description: "Confirm with the same Google account (googleIdToken), then the new password (same rules as sign up). Every other phone is logged out; this phone gets a new token in the answer."
+ *     tags: [Parents]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, description: Your parent id, schema: { type: string } }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [newPassword, googleIdToken]
+ *             properties:
+ *               newPassword: { type: string, example: "newPass123" }
+ *               googleIdToken: { type: string }
+ *     responses:
+ *       200: { description: "{ data: { ok: true, token } }: keep the new token" }
+ *       400: { description: "VALIDATION_ERROR (weak password)" }
+ *       401: { description: "GOOGLE_TOKEN_INVALID" }
+ *       403: { description: "GOOGLE_MISMATCH - a different Google account" }
+ *       409: { description: "HAS_PASSWORD - change it instead (PATCH)" }
+ */
+parentsRouter.post("/:id/password", ...me, validate(setPasswordSchema), setPasswordHandler);

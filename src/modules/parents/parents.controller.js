@@ -26,6 +26,10 @@ export async function deleteParentHandler(req, res) {
   res.json({ data: await parentsService.deleteParent(req.params.id, req.body) });
 }
 
+export async function setPasswordHandler(req, res) {
+  res.json({ data: await parentsService.setPassword(req.params.id, req.body) });
+}
+
 export async function changePasswordHandler(req, res) {
   res.json({ data: await parentsService.changePassword(req.params.id, req.body) });
 }

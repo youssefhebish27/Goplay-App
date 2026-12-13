@@ -4,6 +4,7 @@
 // and Backend A (PIN with bcrypt, PIN check, setup step).
 
 import bcrypt from "bcryptjs";
+import { hashPassword } from "../../utils/password.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { signParentToken } from "../../middleware/auth.js";
@@ -164,6 +165,20 @@ export const deleteParent = async (id, proof) => {
   return { deleted: true };
 };
 
+// -> A Google-only account adds a password, after confirming with the same Google account (a child holding the
+//    parent's phone can't). Like a password change: the other phones are logged out, this one gets a new token.
+export const setPassword = async (id, { newPassword, googleIdToken }) => {
+  const p = await prisma.parent.findUnique({ where: { id }, select: { passwordHash: true } });
+  if (!p) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
+  if (p.passwordHash) throw new AppError(409, "HAS_PASSWORD", "This account already has a password. Change it instead.");
+  await confirmOwner(id, { googleIdToken });
+  const [updated] = await prisma.$transaction([
+    prisma.parent.update({ where: { id }, data: { passwordHash: await hashPassword(newPassword) }, select: { id: true, passwordHash: true } }),
+    prisma.refreshToken.deleteMany({ where: { parentId: id } }),
+  ]);
+  return { ok: true, token: signParentToken(updated) };
+};
+
 // -> P-27 Change password. The old tokens stop (TOKEN_REVOKED) on every phone, so this phone
 //    gets a fresh token back and stays logged in. A Google-only account has no password to change.
 export const changePassword = async (id, { currentPassword, newPassword }) => {
@@ -172,7 +187,7 @@ export const changePassword = async (id, { currentPassword, newPassword }) => {
   if (!p.passwordHash) throw new AppError(409, "NO_PASSWORD", "This account logs in with Google. It has no password.");
   if (!(await bcrypt.compare(currentPassword, p.passwordHash)))
     throw new AppError(403, "WRONG_PASSWORD", "The current password is wrong");
-  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const passwordHash = await hashPassword(newPassword);
   const [updated] = await prisma.$transaction([
     prisma.parent.update({ where: { id }, data: { passwordHash }, select: { id: true, passwordHash: true } }),
     prisma.refreshToken.deleteMany({ where: { parentId: id } }),

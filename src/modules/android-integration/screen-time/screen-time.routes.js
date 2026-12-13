@@ -89,6 +89,22 @@ screenTimeRoutes.get("/child/policy", auth("device"), ctrl.policy);
 
 /**
  * @swagger
+ * /api/v1/child/rewards:
+ *   get:
+ *     summary: The child's phone shows the Reward Shop
+ *     description: "The rewards the parent set up, cheapest first, and the child's stars. To look at only for now: stars come from missions (Part 2), so nothing can be bought yet."
+ *     tags: [Child phone]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: "{ stars, rewards: [{ id, title, emoji, points }] }" }
+ *       401:
+ *         description: "DEVICE_REVOKED - the parent disconnected this phone"
+ *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+ */
+screenTimeRoutes.get("/child/rewards", auth("device"), ctrl.rewards);
+
+/**
+ * @swagger
  * /api/v1/children/{id}/bonus:
  *   post:
  *     summary: Add time for today

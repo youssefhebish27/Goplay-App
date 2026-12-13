@@ -31,6 +31,10 @@ export const usageWeek = async (req, res) => {
   res.json({ data: await service.usageWeek(req.user.sub, req.params.id) });
 };
 
+export const rewards = async (req, res) => {
+  res.json({ data: await service.rewardsForDevice(req.device) });
+};
+
 export const policy = async (req, res) => {
   res.json({ data: await service.policyForDevice(req.device) });
 };

@@ -3,6 +3,7 @@
 
 import { prisma } from "../../lib/prisma.js";
 import bcrypt from "bcryptjs";
+import { hashPassword } from "../../utils/password.js";
 import crypto from "node:crypto";
 import { AppError } from "../../utils/AppError.js";
 import { sendMail } from "../../lib/mailer.js";
@@ -26,7 +27,7 @@ export const registerParent = async (data) => {
   }
 
   // -> Step 3: Encrypt the password using bcrypt for security
-  const hashedPassword = await bcrypt.hash(data.password, 12);
+  const hashedPassword = await hashPassword(data.password);
 
   // -> Step 4: Create the new parent and return safe data (excluding password)
   const newParent = await prisma.parent.create({
@@ -168,7 +169,7 @@ export const resetPassword = async ({ token, newPassword }) => {
   const row = await validReset(token);
   await prisma.$transaction([
     prisma.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
-    prisma.parent.update({ where: { id: row.parentId }, data: { passwordHash: await bcrypt.hash(newPassword, 12) } }),
+    prisma.parent.update({ where: { id: row.parentId }, data: { passwordHash: await hashPassword(newPassword) } }),
     prisma.refreshToken.deleteMany({ where: { parentId: row.parentId } }),
   ]);
   return { ok: true, email: row.parent.email };
