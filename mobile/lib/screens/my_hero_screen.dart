@@ -11,6 +11,7 @@ import '../api.dart';
 import '../fun.dart';
 import '../lang.dart';
 import '../setup.dart';
+import 'settings_screens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -205,43 +206,34 @@ class _MyHeroScreenState extends State<MyHeroScreen> {
     );
   }
 
-  Widget _voice() => Container(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-    child: Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: const Color(0xFFF1ECFF), borderRadius: BorderRadius.circular(14)),
-          child: const Icon(Icons.record_voice_over_rounded, color: Color(0xFF5B45D9)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr('Hero voice', 'صوت البطل'),
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
-              ),
-              Text(
-                tr('$name will talk to you!', '$name هيكلّمك!'),
-                style: const TextStyle(fontSize: 13, color: grey, fontWeight: FontWeight.w600),
-              ),
-            ],
+  /// C-21: the child can change the language here (no PIN), like Settings on the parent's side.
+  Widget _language() => Pressable(
+    onTap: () => pickLanguage(context),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        children: [
+          const Sticker('assets/icons/ic_language.png', size: 42),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('Language', 'اللغة'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
+                ),
+                Text(
+                  Lang.ar ? 'العربية' : 'English',
+                  style: const TextStyle(fontSize: 13, color: grey, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
           ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(color: const Color(0xFFF1ECFF), borderRadius: BorderRadius.circular(10)),
-          child: Text(
-            tr('Coming soon', 'قريبًا'),
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF5B45D9)),
-          ),
-        ),
-      ],
+          const Icon(Icons.chevron_right_rounded, color: grey),
+        ],
+      ),
     ),
   );
 
@@ -284,7 +276,7 @@ class _MyHeroScreenState extends State<MyHeroScreen> {
                             child: LayoutBuilder(
                               builder: (context, b) => ListView(
                                 padding: const EdgeInsets.fromLTRB(8, 8, 24, 16),
-                                children: [_grid(b.maxWidth - 32), const SizedBox(height: 14), _voice()],
+                                children: [_grid(b.maxWidth - 32), const SizedBox(height: 14), _language()],
                               ),
                             ),
                           ),
@@ -304,7 +296,7 @@ class _MyHeroScreenState extends State<MyHeroScreen> {
                             const SizedBox(height: 18),
                             _grid(w - 40),
                             const SizedBox(height: 14),
-                            _voice(),
+                            _language(),
                           ],
                         ),
                       ),

@@ -142,7 +142,7 @@ class SettingsTab extends StatelessWidget {
             icon: 'assets/icons/ic_language.png',
             title: tr('Language', 'اللغة'),
             sub: tr('English', 'العربية'),
-            onTap: () => _pickLanguage(context),
+            onTap: () => pickLanguage(context),
           ),
         ]),
         _Group('', [
@@ -176,7 +176,8 @@ class SettingsTab extends StatelessWidget {
 }
 
 /// Settings → Language: English or Arabic. The app switches at once (Arabic = right-to-left).
-Future<void> _pickLanguage(BuildContext context) async {
+/// The language sheet (Settings, and My hero on the child's side).
+Future<void> pickLanguage(BuildContext context) async {
   Widget option(BuildContext ctx, String code, String icon, String title, String sub) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: Material(
