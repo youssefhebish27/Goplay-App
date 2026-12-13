@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'protect_screen.dart';
 import 'start_screens.dart';
+import '../lang.dart';
 
 /// The code inside the parent's QR: "goplay://pair?code=482910" (or just "482910").
 String? codeFromQr(String raw) {
@@ -29,13 +30,22 @@ String? codeFromQr(String raw) {
 
 /// What the child reads under the boxes (C-01x).
 String _childMessage(ApiError e) => switch (e.code) {
-  'CODE_INVALID' => "This code doesn't work. Check it on your parent's phone.",
-  'CODE_EXPIRED' => 'This code expired. Ask for a new one.',
-  'DEVICE_ALREADY_PAIRED' => 'You already have a phone connected. Ask your parent to unpair it first.',
-  'TOO_MANY_REQUESTS' => 'Too many tries. Wait 15 minutes.',
-  'NETWORK' => 'No internet. Check the Wi-Fi and try again.',
-  'VALIDATION_ERROR' => 'Type the 6 digits from your parent\'s phone.',
-  _ => 'Something went wrong. Try again.',
+  'CODE_INVALID' => tr(
+    "This code doesn't work. Check it on your parent's phone.",
+    'الكود ده مش شغال. راجعه على تليفون بابا أو ماما.',
+  ),
+  'CODE_EXPIRED' => tr('This code expired. Ask for a new one.', 'الكود ده خلص وقته. اطلب واحد جديد.'),
+  'DEVICE_ALREADY_PAIRED' => tr(
+    'You already have a phone connected. Ask your parent to unpair it first.',
+    'عندك تليفون متوصل بالفعل. اطلب من بابا أو ماما يفصلوه الأول.',
+  ),
+  'TOO_MANY_REQUESTS' => tr('Too many tries. Wait 15 minutes.', 'محاولات كتير. استنى 15 دقيقة.'),
+  'NETWORK' => tr('No internet. Check the Wi-Fi and try again.', 'مفيش نت. اتأكد من الواي فاي وجرّب تاني.'),
+  'VALIDATION_ERROR' => tr(
+    'Type the 6 digits from your parent\'s phone.',
+    'اكتب الـ 6 أرقام اللي على تليفون بابا أو ماما.',
+  ),
+  _ => tr('Something went wrong. Try again.', 'حصلت مشكلة. جرّب تاني.'),
 };
 
 /// C-01 "Connect to your parent": scan the parent's QR, or type the 6 digits. Errors show on the same screen.
@@ -117,7 +127,14 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
       _connect(); // a QR connects at once
       return;
     }
-    if (qrNote == null) setState(() => qrNote = "This QR isn't a GoPlay code. Scan the one on your parent's phone.");
+    if (qrNote == null) {
+      setState(
+        () => qrNote = tr(
+          "This QR isn't a GoPlay code. Scan the one on your parent's phone.",
+          'الـ QR ده مش كود GoPlay. صوّر اللي على تليفون بابا أو ماما.',
+        ),
+      );
+    }
   }
 
   Future<void> _connect() async {
@@ -180,14 +197,17 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
                     padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
                     child: Column(
                       children: [
-                        const Text(
-                          'Connect to your parent',
+                        Text(
+                          tr('Connect to your parent', 'اتوصل بأهلك'),
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: navy),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Ask Mum or Dad to open GoPlay and show you the code.',
+                        Text(
+                          tr(
+                            'Ask Mum or Dad to open GoPlay and show you the code.',
+                            'اطلب من ماما أو بابا يفتحوا GoPlay ويوروك الكود.',
+                          ),
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 15, color: grey, height: 1.35),
                         ),
@@ -212,7 +232,7 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-                  child: BigButton('Connect', busy: busy, onTap: canConnect ? _connect : null),
+                  child: BigButton(tr('Connect', 'اتوصل'), busy: busy, onTap: canConnect ? _connect : null),
                 ),
               ],
             ),
@@ -253,7 +273,7 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
           const Text('📷', style: TextStyle(fontSize: 40)),
           const SizedBox(height: 10),
           Text(
-            denied ? 'The camera is off' : "The camera isn't working",
+            denied ? tr('The camera is off', 'الكاميرا مقفولة') : tr("The camera isn't working", 'الكاميرا مش شغالة'),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: navy),
           ),
           const SizedBox(height: 6),
@@ -261,11 +281,14 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
             Wrap(
               alignment: WrapAlignment.center,
               children: [
-                const Text('Type the code instead, or ', style: TextStyle(fontSize: 15, color: grey)),
+                Text(
+                  tr('Type the code instead, or ', 'اكتب الكود بدالها، أو '),
+                  style: TextStyle(fontSize: 15, color: grey),
+                ),
                 GestureDetector(
                   onTap: PhoneInfo.openAppSettings,
-                  child: const Text(
-                    'allow camera',
+                  child: Text(
+                    tr('allow camera', 'اسمح بالكاميرا'),
                     style: TextStyle(fontSize: 15, color: blue, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -275,14 +298,17 @@ class _ChildConnectScreenState extends State<ChildConnectScreen> with WidgetsBin
             Wrap(
               alignment: WrapAlignment.center,
               children: [
-                const Text('Type the code instead, or ', style: TextStyle(fontSize: 15, color: grey)),
+                Text(
+                  tr('Type the code instead, or ', 'اكتب الكود بدالها، أو '),
+                  style: TextStyle(fontSize: 15, color: grey),
+                ),
                 GestureDetector(
                   onTap: () {
                     retries = 0;
                     _restartCamera();
                   },
-                  child: const Text(
-                    'try again',
+                  child: Text(
+                    tr('try again', 'جرّب تاني'),
                     style: TextStyle(fontSize: 15, color: blue, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -369,13 +395,13 @@ class _OrDivider extends StatelessWidget {
   const _OrDivider();
 
   @override
-  Widget build(BuildContext context) => const Row(
+  Widget build(BuildContext context) => Row(
     children: [
       Expanded(child: Divider(color: line, thickness: 2)),
       Padding(
         padding: EdgeInsets.symmetric(horizontal: 12),
         child: Text(
-          'OR TYPE THE CODE',
+          tr('OR TYPE THE CODE', 'أو اكتب الكود'),
           style: TextStyle(fontSize: 13, letterSpacing: 0.8, fontWeight: FontWeight.w800, color: Color(0xFF9AA5B4)),
         ),
       ),
@@ -398,8 +424,8 @@ class _ScanOverlay extends StatelessWidget {
           margin: const EdgeInsets.only(top: 16),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(color: const Color(0x99404A60), borderRadius: BorderRadius.circular(12)),
-          child: const Text(
-            'Point at the QR code',
+          child: Text(
+            tr('Point at the QR code', 'وجّه الكاميرا على الـ QR'),
             style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
           ),
         ),
@@ -457,13 +483,16 @@ class ChildHiScreen extends StatelessWidget {
                 heroPicture(link.character, 210, mood: 'hi'),
                 const SizedBox(height: 26),
                 Text(
-                  'Hi ${link.childName}! 👋',
+                  tr('Hi ${link.childName}! 👋', 'أهلًا يا ${link.childName}! 👋'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: navy),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  "This phone is now connected to ${link.kidsCallMe}'s GoPlay.",
+                  tr(
+                    "This phone is now connected to ${link.kidsCallMe}'s GoPlay.",
+                    'التليفون ده اتوصل بـ GoPlay بتاع ${link.kidsCallMe}.',
+                  ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 16, color: grey),
                 ),
@@ -476,13 +505,16 @@ class ChildHiScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: const Color(0xFFCFE3FA), width: 1.5),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       Text('🛡️', style: TextStyle(fontSize: 26)),
                       SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Next, Mum or Dad sets up protection with you. It takes 2 minutes.',
+                          tr(
+                            'Next, Mum or Dad sets up protection with you. It takes 2 minutes.',
+                            'دلوقتي ماما أو بابا هيجهزوا الحماية معاك. هتاخد دقيقتين.',
+                          ),
                           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navy, height: 1.35),
                         ),
                       ),
@@ -490,7 +522,7 @@ class ChildHiScreen extends StatelessWidget {
                   ),
                 ),
                 const Spacer(flex: 3),
-                BigButton('Continue', onTap: () => goTo(context, ProtectScreen(link))),
+                BigButton(tr('Continue', 'كمّل'), onTap: () => goTo(context, ProtectScreen(link))),
                 const SizedBox(height: 6),
                 ResetButton(link: link),
               ],
@@ -520,16 +552,19 @@ class ResetButton extends StatelessWidget {
         builder: (c, set) => AlertDialog(
           backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: const Text(
-            'Parent PIN',
+          title: Text(
+            tr('Parent PIN', 'PIN الأهل'),
             style: TextStyle(fontWeight: FontWeight.w900, color: navy),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Only a parent can reset this phone. The lock stops and the phone forgets the connection.',
+              Text(
+                tr(
+                  'Only a parent can reset this phone. The lock stops and the phone forgets the connection.',
+                  'الأب أو الأم بس يقدروا يفصلوا التليفون ده. القفل هيقف والتليفون هينسى الربط.',
+                ),
                 style: TextStyle(fontSize: 14.5, color: grey, height: 1.35),
               ),
               const SizedBox(height: 14),
@@ -546,13 +581,13 @@ class ResetButton extends StatelessWidget {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel', 'إلغاء'))),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: red),
               onPressed: busy
                   ? null
                   : () async {
-                      if (pin.text.length != 4) return set(() => error = 'Type the 4 digits');
+                      if (pin.text.length != 4) return set(() => error = tr('Type the 4 digits', 'اكتب الـ 4 أرقام'));
                       set(() => busy = true);
                       try {
                         await Api.childVerifyPin(link.deviceToken, pin.text);
@@ -561,12 +596,12 @@ class ResetButton extends StatelessWidget {
                         set(() {
                           busy = false;
                           error = e.code == 'PIN_LOCKED'
-                              ? 'Too many tries. Wait a little.'
-                              : (e.code == 'PIN_WRONG' ? 'Wrong PIN' : e.friendly);
+                              ? tr('Too many tries. Wait a little.', 'محاولات كتير. استنى شوية.')
+                              : (e.code == 'PIN_WRONG' ? tr('Wrong PIN', 'الـ PIN غلط') : e.friendly);
                         });
                       }
                     },
-              child: const Text('Reset'),
+              child: Text(tr('Reset', 'افصل')),
             ),
           ],
         ),
@@ -583,8 +618,8 @@ class ResetButton extends StatelessWidget {
   Widget build(BuildContext context) => TextButton.icon(
     onPressed: () => _reset(context),
     icon: const Icon(Icons.restart_alt, color: grey, size: 20),
-    label: const Text(
-      'Disconnect this phone',
+    label: Text(
+      tr('Disconnect this phone', 'افصل التليفون ده'),
       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: grey),
     ),
   );
