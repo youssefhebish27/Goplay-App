@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="goplay_accessibility_label">GoPlay protection</string>
+    <string name="goplay_accessibility_label">GoPlay AR protection</string>
     <string name="goplay_accessibility_description">GoPlay uses this to know which app is open, so it can lock the phone when screen time is over. It does not read what you type or see.</string>
 </resources>

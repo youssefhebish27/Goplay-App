@@ -43,7 +43,7 @@ class Perm {
   });
 }
 
-const _app = 'GoPlay';
+const _app = 'GoPlay AR';
 
 /// Built each time (not const): the texts follow the language.
 List<Perm> get perms => [
@@ -61,7 +61,7 @@ List<Perm> get perms => [
         'Tap Open settings, then Installed services (or Installed apps).',
         'دوس افتح الإعدادات، وبعدين الخدمات المثبتة (أو التطبيقات المثبتة).',
       ),
-      tr('Tap GoPlay protection ($_app) and switch it On.', 'دوس على GoPlay protection ($_app) وشغّله.'),
+      tr('Tap $_app protection and switch it On.', 'دوس على $_app protection وشغّله.'),
       tr('Tap Allow, then come back here.', 'دوس سماح، وارجع هنا.'),
     ],
   ),
