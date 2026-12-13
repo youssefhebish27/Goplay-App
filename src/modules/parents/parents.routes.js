@@ -4,7 +4,7 @@
 import { Router } from "express";
 import { auth, ownParent } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
-import { parentIdParamSchema, updateParentSchema, updatePinSchema, verifyPinSchema, resetPinSchema, changePasswordSchema } from "./parents.schema.js";
+import { parentIdParamSchema, updateParentSchema, updatePinSchema, verifyPinSchema, resetPinSchema, changePasswordSchema, deleteParentSchema } from "./parents.schema.js";
 import {
   getParentHandler,
   updateParentHandler,
@@ -65,17 +65,29 @@ const me = [auth("parent"), ownParent];
  *       409: { description: "PHONE_EXISTS - another account has this phone number" }
  *   delete:
  *     summary: Delete the account
- *     description: "Deletes the parent with their children, the children's phones, rewards and notifications. Cannot be undone."
+ *     description: "Deletes the parent with their children, the children's phones, rewards and notifications. Cannot be undone. Needs the account password, or googleIdToken for an account that logs in with Google only."
  *     tags: [Parents]
  *     security: [{ bearerAuth: [] }]
  *     parameters: [{ in: path, name: id, required: true, description: Your parent id, schema: { type: string } }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               password: { type: string, example: "MyPass@2026" }
+ *               googleIdToken: { type: string, description: "Instead of password, for a Google-only account" }
  *     responses:
  *       200: { description: "{ data: { deleted: true } }" }
- *       403: { description: "FORBIDDEN - this is not your id" }
+ *       400: { description: "VALIDATION_ERROR - send password or googleIdToken" }
+ *       401: { description: "WRONG_PASSWORD" }
+ *       403: { description: "GOOGLE_MISMATCH, or FORBIDDEN - this is not your id" }
+ *       409: { description: "NO_PASSWORD - this account logs in with Google: send googleIdToken" }
  */
 parentsRouter.get("/:id", ...me, validate(parentIdParamSchema), getParentHandler);
 parentsRouter.patch("/:id", ...me, validate(updateParentSchema), updateParentHandler);
-parentsRouter.delete("/:id", ...me, validate(parentIdParamSchema), deleteParentHandler);
+parentsRouter.delete("/:id", ...me, validate(deleteParentSchema), deleteParentHandler);
 
 /**
  * @swagger

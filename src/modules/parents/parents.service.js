@@ -106,7 +106,9 @@ export const updateParentPin = async (id, { pin, currentPin }) => {
 
 // -> Forgot PIN: prove it's the account owner (the account password, or Google for a Google account),
 //    then the new PIN replaces the old one. The wrong-PIN wait is cleared.
-export const resetParentPin = async (id, { pin, password, googleIdToken }) => {
+// -> "Is it really the account owner?" The account password, or (an account with no password) the same Google account.
+//    Used before things a child holding the parent's phone must not do: a new PIN, deleting the account.
+const confirmOwner = async (id, { password, googleIdToken }) => {
   const p = await prisma.parent.findUnique({ where: { id }, select: { passwordHash: true, googleId: true } });
   if (!p) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
   if (password !== undefined) {
@@ -117,6 +119,10 @@ export const resetParentPin = async (id, { pin, password, googleIdToken }) => {
     if (!p.googleId || g.googleId !== p.googleId)
       throw new AppError(403, "GOOGLE_MISMATCH", "Use the Google account you log in to GoPlay with");
   }
+};
+
+export const resetParentPin = async (id, { pin, password, googleIdToken }) => {
+  await confirmOwner(id, { password, googleIdToken });
   if (isWeakPin(pin)) throw new AppError(400, "WEAK_PIN", "Choose a PIN that is harder to guess");
   await prisma.parent.update({ where: { id }, data: { pinHash: await bcrypt.hash(pin, 10) } });
   pinFails.delete(id);
@@ -150,9 +156,10 @@ export const verifyParentPin = async (id, { pin }) => {
   throw new AppError(401, "PIN_WRONG", "Wrong PIN", { triesLeft: PIN_TRIES - f.count });
 };
 
-// -> Delete the account. Children, phones, rewards and notifications go with it (cascade).
-export const deleteParent = async (id) => {
-  await findParent(id);
+// -> Delete the account, after the password (or Google) again. Children, phones, rewards and notifications
+//    go with it (cascade). The children's phones get 401 at their next sync and let go of the controls.
+export const deleteParent = async (id, proof) => {
+  await confirmOwner(id, proof);
   await prisma.parent.delete({ where: { id } });
   return { deleted: true };
 };

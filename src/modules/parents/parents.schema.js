@@ -41,11 +41,19 @@ export const updatePinSchema = z.object({
 });
 
 // -> Forgot PIN: the new PIN + the account password, or a Google ID token for a Google account
+// The account password, or a Google ID token for an account with no password: exactly one of the two
+const proof = { password: z.string().min(1).max(72).optional(), googleIdToken: z.string().min(20).optional() };
+const oneProof = (b) => (b.password === undefined) !== (b.googleIdToken === undefined);
+
 export const resetPinSchema = z.object({
   params: parentIdParams,
-  body: z
-    .object({ pin, password: z.string().min(1).max(72).optional(), googleIdToken: z.string().min(20).optional() })
-    .refine((b) => (b.password === undefined) !== (b.googleIdToken === undefined), "Send password or googleIdToken"),
+  body: z.object({ pin, ...proof }).refine(oneProof, "Send password or googleIdToken"),
+});
+
+// -> Delete the account: the password (or Google) again
+export const deleteParentSchema = z.object({
+  params: parentIdParams,
+  body: z.object(proof).refine(oneProof, "Send password or googleIdToken"),
 });
 
 export const verifyPinSchema = z.object({
