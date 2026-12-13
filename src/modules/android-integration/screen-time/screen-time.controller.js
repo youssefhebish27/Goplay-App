@@ -20,7 +20,7 @@ export const screenTime = async (req, res) => {
 };
 
 export const usage = async (req, res) => {
-  res.json({ data: await service.saveUsage(req.device, req.body.date, req.body.usedMin, req.body.inUse) });
+  res.json({ data: await service.saveUsage(req.device, req.body.date, req.body.usedMin, req.body.inUse, req.body.apps) });
 };
 
 export const usageReport = async (req, res) => {

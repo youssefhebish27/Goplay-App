@@ -43,8 +43,9 @@ export const unpair = async (parentId, deviceId) => {
   await prisma.childDevice.update({ where: { id: d.id }, data: { revokedAt: new Date() } });
 };
 
-// -> The 4 permissions the lock needs (C-02 "Required"). Notifications and device admin are only recommended.
-const REQUIRED = ["accessibility", "usage", "overlay", "battery"];
+// -> The 3 permissions the lock can't work without. "battery" (Keep GoPlay running) is asked once in setup,
+//    but phones like MIUI switch it off again by themselves, and the lock keeps working, so it doesn't count here.
+const REQUIRED = ["accessibility", "usage", "overlay"];
 
 // -> C-02 / Kotlin: the phone reports its permissions; anything required missing → not protected (BR-19)
 export const reportProtection = async (device, perms) => {

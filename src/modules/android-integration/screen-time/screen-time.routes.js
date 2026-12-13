@@ -124,6 +124,8 @@ screenTimeRoutes.post("/children/:id/bonus", auth("parent"), validate(bonusSchem
  *             properties:
  *               date: { type: string, example: "2026-12-10" }
  *               usedMin: { type: integer, example: 75 }
+ *               inUse: { type: boolean, example: true, description: "A counted app is in front right now" }
+ *               apps: { type: array, description: "Where those minutes went (top 10, same count)", items: { type: object, properties: { pkg: { type: string, example: "com.google.android.youtube" }, name: { type: string, example: "YouTube" }, min: { type: integer, example: 40 } } } }
  *     responses:
  *       200: { description: "Saved. Answers with the day and its minutes." }
  *       400: { description: "BAD_DATE or VALIDATION_ERROR" }

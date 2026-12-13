@@ -17,17 +17,19 @@ export const childIdSchema = z.object({
   params: z.object({ id: z.string().uuid("Bad child id") }),
 });
 
-// -> The phone's minutes used on one Cairo day (it sends today, and yesterday once after midnight)
-export const usageSchema = z.object({
-  body: z.object({
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Bad date"),
-    usedMin: z.number().int().min(0).max(1440),
-    inUse: z.boolean().optional(), // the screen is on and a counted app is in front right now
-  }),
-});
-
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Bad date");
 const app = z.object({ pkg: z.string().min(1).max(200), name: z.string().min(1).max(100), min: z.number().int().min(0).max(1440) });
+
+// -> The phone's minutes used on one Cairo day (it sends today, and yesterday once after midnight),
+//    and the apps those minutes went to (the same count, so they add up to usedMin)
+export const usageSchema = z.object({
+  body: z.object({
+    date: DATE,
+    usedMin: z.number().int().min(0).max(1440),
+    inUse: z.boolean().optional(), // the screen is on and a counted app is in front right now
+    apps: z.array(app).max(10).optional(),
+  }),
+});
 
 // POST /child/usage-report: Android's own usage records for the last days (the phone sends it every few minutes)
 export const usageReportSchema = z.object({

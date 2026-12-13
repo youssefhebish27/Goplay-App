@@ -143,15 +143,19 @@ const usingNow = (childId) => {
   return !!x && x.inUse && Date.now() - x.at < 75_000;
 };
 
-export const saveUsage = async (device, date, usedMin, inUse) => {
+const topTen = (apps) => apps.filter((a) => a.min > 0).sort((a, b) => b.min - a.min).slice(0, 10);
+
+export const saveUsage = async (device, date, usedMin, inUse, apps) => {
   if (inUse !== undefined) inUseNow.set(device.childId, { inUse, at: Date.now() });
   const today = cairoDate();
   const yesterday = cairoDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
   if (date !== today && date !== yesterday) throw new AppError(400, "BAD_DATE", "Only today or yesterday");
   const key = { childId_date: { childId: device.childId, date: new Date(date) } };
   const old = await prisma.usageDay.findUnique({ where: key });
-  if (!old) await prisma.usageDay.create({ data: { childId: device.childId, date: new Date(date), usedMin } });
-  else if (usedMin > old.usedMin) await prisma.usageDay.update({ where: key, data: { usedMin } });
+  const list = apps && topTen(apps); // the apps come from the same count as the minutes: saved together
+  if (!old) await prisma.usageDay.create({ data: { childId: device.childId, date: new Date(date), usedMin, ...(list && { apps: list }) } });
+  else if (usedMin > old.usedMin || (list && usedMin === old.usedMin))
+    await prisma.usageDay.update({ where: key, data: { usedMin, ...(list && { apps: list }) } });
   await prisma.childDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
   return { date, usedMin: Math.max(usedMin, old?.usedMin ?? 0) };
 };
@@ -166,7 +170,7 @@ export const saveUsageReport = async (device, days, icons = []) => {
     if (d.date > today || d.date < oldest) continue;
     const key = { childId_date: { childId: device.childId, date: new Date(d.date) } };
     const old = await prisma.usageDay.findUnique({ where: key });
-    const apps = d.apps.filter((a) => a.min > 0).sort((a, b) => b.min - a.min).slice(0, 10);
+    const apps = topTen(d.apps);
     const usedMin = d.date === today ? (old?.usedMin ?? 0) : Math.max(old?.usedMin ?? 0, d.usedMin);
     if (!old) await prisma.usageDay.create({ data: { childId: device.childId, date: new Date(d.date), usedMin, apps } });
     else await prisma.usageDay.update({ where: key, data: { usedMin, apps } });
