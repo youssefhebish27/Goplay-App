@@ -75,3 +75,13 @@ flutter:
           weight: 800
         - asset: assets/fonts/Nunito-900.ttf
           weight: 900
+    # Arabic letters (Nunito has none). A rounded, friendly Arabic font that matches Nunito. OFL licence.
+    - family: BalooBhaijaan2
+      fonts:
+        - asset: assets/fonts/BalooBhaijaan2-400.ttf
+        - asset: assets/fonts/BalooBhaijaan2-600.ttf
+          weight: 600
+        - asset: assets/fonts/BalooBhaijaan2-700.ttf
+          weight: 700
+        - asset: assets/fonts/BalooBhaijaan2-800.ttf
+          weight: 800

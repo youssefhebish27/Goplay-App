@@ -68,10 +68,23 @@ void main() {
 
 /// The lock screen the lock module draws over every app on the child's phone (its second Flutter engine starts here).
 @pragma('vm:entry-point')
-void lockMain() {
+Future<void> lockMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   HeroFace.loadPoses();
-  runApp(MaterialApp(title: 'GoPlay', debugShowCheckedModeBanner: false, theme: theme, home: const LockScreen()));
+  // This engine can't read the app's saved values: the lock module keeps a copy of the language.
+  try {
+    Lang.notifier.value = await GoplayLock.language();
+  } catch (_) {}
+  runApp(
+    MaterialApp(
+      title: 'GoPlay',
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      builder: (context, child) =>
+          Directionality(textDirection: Lang.ar ? TextDirection.rtl : TextDirection.ltr, child: child!),
+      home: const LockScreen(),
+    ),
+  );
 }
 
 /// Full screen: no status bar (time, Wi-Fi, battery) over the app. Android shows the bars again when the

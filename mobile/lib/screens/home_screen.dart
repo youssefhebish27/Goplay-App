@@ -373,13 +373,6 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
   }
 }
 
-/// "2h 10m" / "45m"
-String _hm(int min) {
-  final h = min ~/ 60, m = min % 60;
-  if (h == 0) return '${m}m';
-  return m == 0 ? '${h}h' : '${h}h ${m}m';
-}
-
 class _ChildCard extends StatefulWidget {
   final _Kid kid;
   final String callMe;
@@ -473,7 +466,7 @@ class _ChildCardState extends State<_ChildCard> {
       statusColor = purple;
       button = (tr('Lock now', 'اقفل دلوقتي'), () => _do(() => lockFlow(context, c)), false);
     } else {
-      status = tr('● Open · ${_hm(t?.leftMin ?? 0)} left', '● مفتوح · فاضل ${_hm(t?.leftMin ?? 0)}');
+      status = tr('● Open · ${hm(t?.leftMin ?? 0)} left', '● مفتوح · فاضل ${hm(t?.leftMin ?? 0)}');
       statusColor = green;
       button = (tr('🔒 Lock now', '🔒 اقفل دلوقتي'), () => _do(() => lockFlow(context, c)), false);
     }
@@ -561,8 +554,8 @@ class _ChildCardState extends State<_ChildCard> {
               const SizedBox(height: 8),
               Text(
                 tr(
-                  '📱 ${_hm(t.usedMin)} of ${_hm(t.allowedMin)} today',
-                  '📱 ${_hm(t.usedMin)} من ${_hm(t.allowedMin)} النهارده',
+                  '📱 ${hm(t.usedMin)} of ${hm(t.allowedMin)} today',
+                  '📱 ${hm(t.usedMin)} من ${hm(t.allowedMin)} النهارده',
                 ),
                 style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
               ),

@@ -19,13 +19,6 @@ import 'connect_screen.dart';
 import 'limits_screen.dart';
 import 'settings_screens.dart';
 
-/// "2h 10m" / "45m"
-String hm(int min) {
-  final h = min ~/ 60, m = min % 60;
-  if (h == 0) return '${m}m';
-  return m == 0 ? '${h}h' : '${h}h ${m}m';
-}
-
 /// A small sheet with a few choices (Lock now: 30 min / 1 hour / until I unlock; Add time: 15/30/60).
 Future<T?> pickOne<T>(BuildContext context, String title, List<(String, T, String)> options) => showModalBottomSheet<T>(
   context: context,

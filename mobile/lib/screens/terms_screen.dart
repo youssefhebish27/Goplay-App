@@ -161,7 +161,12 @@ class TermsScreen extends StatelessWidget {
                   ),
                   labelColor: navy,
                   unselectedLabelColor: grey,
-                  labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, fontFamily: 'Nunito'),
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: 'Nunito',
+                    fontFamilyFallback: [arabicFont],
+                  ),
                   tabs: [
                     Tab(text: tr('Privacy Policy', 'الخصوصية')),
                     Tab(text: tr('Terms of Use', 'الشروط')),

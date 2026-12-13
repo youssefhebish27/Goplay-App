@@ -38,6 +38,8 @@ class GoplayLockPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventCh
                 "savePolicy" -> { prefs.savePolicy(call.argument<String>("json")!!, serverConfirmed = false); GuardService.kick(ctx); result.success(null) }
                 "syncNow" -> result.success(null) // the server link comes after the spike (SyncWorker)
                 "getState" -> result.success(LockStateHolder.toMap())
+                "setLanguage" -> { prefs.setLang(call.argument<String>("code") ?: "en"); result.success(null) }
+                "language" -> result.success(prefs.lang())
                 "openApp" -> { Wall.openApp(ctx, call.argument<String>("route")); result.success(null) }
                 "showLock" -> { Wall.showNow(ctx); result.success(null) }
                 "dial" -> { Dialer.open(ctx, call.argument<String>("number") ?: prefs.policy()?.parentPhone); result.success(null) }

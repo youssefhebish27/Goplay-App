@@ -25,23 +25,10 @@ import 'child_screens.dart';
 import 'lock_screen.dart';
 import 'my_hero_screen.dart';
 import 'protect_screen.dart';
+import '../lang.dart';
 
 const _amber = Color(0xFFFFC83D);
 const _mint = Color(0xFFE6F8EF);
-
-/// "2h 40m" / "45m" / "3 hours"
-String _hm(int min) {
-  final h = min ~/ 60, m = min % 60;
-  if (h == 0) return '${m}m';
-  return m == 0 ? '${h}h' : '${h}h ${m}m';
-}
-
-String _hoursWords(int min) {
-  final h = min ~/ 60, m = min % 60;
-  if (m == 0) return '$h hour${h == 1 ? '' : 's'}';
-  if (h == 0) return '$m minutes';
-  return '${h}h ${m}m';
-}
 
 /// The big yellow kid button ("Let's go! 🚀").
 class KidButton extends StatelessWidget {
@@ -111,8 +98,8 @@ class _AllSetScreenState extends State<AllSetScreen> {
   Widget build(BuildContext context) {
     final l = widget.link;
     final time = weekend == school
-        ? 'You get ${_hoursWords(school)} a day'
-        : 'You get ${_hoursWords(school)} on school days and ${_hoursWords(weekend)} on weekends';
+        ? 'You get ${hoursWords(school)} a day'
+        : 'You get ${hoursWords(school)} on school days and ${hoursWords(weekend)} on weekends';
     Widget check(String text, int delay) => PopIn(
       delay: delay,
       child: Padding(
@@ -374,8 +361,8 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
         return "It's ${s['name'] ?? 'quiet'} time 🌙 Your phone is resting.";
     }
     if (minutesLeft == null && s.isNotEmpty) return 'Hi $first! Have an awesome day 🎉';
-    if (left <= 10) return 'Only ${_hm(left)} left, $first. Finish up soon! ⏰';
-    return 'Hi $first! You have ${_hm(left)} to play today 🎮';
+    if (left <= 10) return 'Only ${hm(left)} left, $first. Finish up soon! ⏰';
+    return 'Hi $first! You have ${hm(left)} to play today 🎮';
   }
 
   @override
@@ -556,13 +543,13 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Used ${_hm(used)} of ${_hm(allowed)}',
+                      'Used ${hm(used)} of ${hm(allowed)}',
                       style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w700),
                     ),
                     if (allowed > limit) ...[
                       const SizedBox(height: 4),
                       Text(
-                        '+${_hm(allowed - limit)} extra today 🎉',
+                        '+${hm(allowed - limit)} extra today 🎉',
                         style: const TextStyle(fontSize: 13.5, color: green, fontWeight: FontWeight.w800),
                       ),
                     ],
@@ -754,20 +741,12 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
           return _Row(
             _scheduleEmoji(x['name'] as String? ?? ''),
             x['name'] as String? ?? 'Quiet time',
-            '${_time(x['start'])} – ${_time(x['end'])}',
-            tag: on ? 'Now' : (next ? 'in ${_hm(a - now)}' : null),
+            '${clockTime(x['start'])} – ${clockTime(x['end'])}',
+            tag: on ? 'Now' : (next ? 'in ${hm(a - now)}' : null),
             dim: over,
           );
         }(),
     ];
-  }
-
-  /// "21:00" → "9:00 PM"
-  static String _time(Object? t) {
-    final p = '$t'.split(':');
-    if (p.length < 2) return '$t';
-    final h = int.tryParse(p[0]) ?? 0;
-    return '${h % 12 == 0 ? 12 : h % 12}:${p[1]} ${h < 12 ? 'AM' : 'PM'}';
   }
 
   static String _scheduleEmoji(String name) {

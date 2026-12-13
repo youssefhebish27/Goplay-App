@@ -64,7 +64,14 @@ class Prefs private constructor(ctx: Context) {
         e.apply()
     }
 
-    fun clear() { sp.edit().clear().apply(); cached = null }
+    // --- the app's language ("en" / "ar"): the lock screen and the time warnings use it ---
+    fun lang(): String = sp.getString("lang", "en") ?: "en"
+    fun setLang(code: String) = sp.edit().putString("lang", code).apply()
+
+    fun clear() {
+        val lang = lang() // the language is the phone's, not the pairing's: keep it
+        sp.edit().clear().putString("lang", lang).apply(); cached = null
+    }
 
     companion object {
         @Volatile private var inst: Prefs? = null

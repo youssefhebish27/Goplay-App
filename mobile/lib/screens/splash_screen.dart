@@ -58,7 +58,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   }
 
   Future<void> _start() async {
-    Lang.notifier.value = 'en'; // Arabic is paused for now
+    await Lang.load(); // the saved language (or the phone's own, the first time)
     Setup.reset();
     final link = await ChildLink.load(); // this phone is a connected child phone
     if (link != null) await Guard.refreshServer(link.deviceToken); // the laptop's address may have changed
