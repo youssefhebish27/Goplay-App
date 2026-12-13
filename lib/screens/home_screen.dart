@@ -271,6 +271,53 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
             ],
           ),
           const SizedBox(height: 18),
+          // made with Google: no password yet (needed for email log in, Forgot PIN on a new phone, Delete account)
+          if (!me!.hasPassword) ...[
+            Pressable(
+              onTap: () =>
+                  Navigator.of(context)
+                      .push(fadeRoute<void>(const ChangePasswordScreen(add: true)))
+                      .then((_) => _load(quiet: true)),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF2FF),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0x552F80ED)),
+                ),
+                child: Row(
+                  children: [
+                    const Text('🔑', style: TextStyle(fontSize: 26)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr('Add a password', 'اعمل كلمة سر'),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
+                          ),
+                          Text(
+                            tr(
+                              'You signed up with Google. A password lets you log in with your email too.',
+                              'انت عامل الحساب بجوجل. كلمة السر بتخليك تدخل بالإيميل كمان.',
+                            ),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: navy.withValues(alpha: 0.75),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: navy),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           // no phone number yet (Google sign-up doesn't ask for it): the kids' Call button needs it
           if (me!.phone == null && kids!.isNotEmpty) ...[
             Pressable(

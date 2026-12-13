@@ -179,54 +179,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
     childModeStart(ChildModeKid(childId: c.id, name: c.name, character: c.character, callMe: widget.callMe)),
   );
 
-  /// A big, clear way into Child Mode for a child without a phone.
-  Widget _childModeCard() => Pressable(
-    onTap: _startChildMode,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF7B5CF5), Color(0xFF5B45D9)]),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: const [BoxShadow(color: Color(0x335B45D9), blurRadius: 14, offset: Offset(0, 6))],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
-            child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr('Start Child Mode', 'ابدأ وضع الطفل'),
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.white),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  tr(
-                    '$first plays on your phone. Leaving needs your PIN.',
-                    '$first يلعب على تليفونك. الخروج بالـ PIN بتاعك.',
-                  ),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: Colors.white.withValues(alpha: 0.9),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(Icons.chevron_right_rounded, color: Colors.white),
-        ],
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final t = time, d = device;
@@ -320,11 +272,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
                           color: const Color(0xFF4A3A99),
                           background: const Color(0xFFF1ECFF),
                         ),
-                      ],
-                      // No phone of their own: the child plays on this phone in Child Mode (leaving asks for the PIN)
-                      if (loaded && d == null) ...[
-                        const SizedBox(height: 16),
-                        PopIn(delay: 30, child: _childModeCard()),
                       ],
                       const SizedBox(height: 16),
                       // the 3 stats come with missions and points (Part 2)

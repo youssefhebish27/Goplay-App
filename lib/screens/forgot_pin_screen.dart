@@ -246,7 +246,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
         style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: navy),
       ),
       const SizedBox(height: 22),
-      PinDots(pin.length, wrong: wrong),
+      PinDots(pin.length, wrong: wrong, busy: busy),
       SizedBox(
         height: 40,
         child: Center(
@@ -258,9 +258,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
         ),
       ),
       const Spacer(),
-      busy
-          ? const Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator())
-          : PinPad(onDigit: _digit, onDelete: _delete),
+      PinPad(onDigit: _digit, onDelete: _delete), // typing waits while busy (the dots bounce)
       const SizedBox(height: 18),
     ],
   );

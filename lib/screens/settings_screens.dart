@@ -104,12 +104,20 @@ class SettingsTab extends StatelessWidget {
             ),
         ]),
         _Group(tr('Security', 'الأمان'), [
-          _Row(
-            icon: 'assets/icons/ic_lock.png',
-            title: tr('Change password', 'غيّر كلمة السر'),
-            sub: tr('Current, then the new one twice', 'الحالية، وبعدين الجديدة مرتين'),
-            onTap: () => _open<void>(context, const ChangePasswordScreen()),
-          ),
+          if (me?.hasPassword == false)
+            _Row(
+              icon: 'assets/icons/ic_lock.png',
+              title: tr('Add a password', 'اعمل كلمة سر'),
+              sub: tr('Your account uses Google only', 'حسابك بيدخل بجوجل بس'),
+              onTap: () => _open<void>(context, const ChangePasswordScreen(add: true)).then((_) => onChanged()),
+            )
+          else
+            _Row(
+              icon: 'assets/icons/ic_lock.png',
+              title: tr('Change password', 'غيّر كلمة السر'),
+              sub: tr('Current, then the new one twice', 'الحالية، وبعدين الجديدة مرتين'),
+              onTap: () => _open<void>(context, const ChangePasswordScreen()),
+            ),
           _Row(
             icon: 'assets/icons/ic_goldkey.png',
             title: tr('Change Parent PIN', 'غيّر الـ PIN'),
@@ -119,19 +127,19 @@ class SettingsTab extends StatelessWidget {
         ]),
         _Group(tr('More', 'تاني'), [
           _Row(
-            icon: 'assets/icons/ic_mailbox.png',
+            icon: 'assets/icons/ic_bell.png',
             title: tr('Notifications', 'الإشعارات'),
             sub: tr('Protection, new phones and more', 'الحماية والتليفونات الجديدة وغيرها'),
             onTap: () => _open<void>(context, const NotificationsScreen()),
           ),
           _Row(
-            icon: 'assets/icons/ic_shield_phone.png',
+            icon: 'assets/icons/ic_privacy.png',
             title: tr('Privacy & Terms', 'الخصوصية والشروط'),
             sub: tr("What we keep and what we don't", 'بنحتفظ بإيه ومش بنحتفظ بإيه'),
             onTap: () => _open<void>(context, const TermsScreen()),
           ),
           _Row(
-            emoji: '🌐',
+            icon: 'assets/icons/ic_language.png',
             title: tr('Language', 'اللغة'),
             sub: tr('English', 'العربي'),
             badge: _Badge(tr('Coming soon', 'قريبًا')),
@@ -139,7 +147,7 @@ class SettingsTab extends StatelessWidget {
         ]),
         _Group('', [
           _Row(
-            emoji: '🔄',
+            icon: 'assets/icons/ic_restart.png',
             title: tr('Start over', 'ابدأ من الأول'),
             sub: tr('Log out and see the welcome screens again', 'اخرج من الحساب وشوف شاشات البداية تاني'),
             onTap: () => _startOver(context),
@@ -483,8 +491,11 @@ class _AccountScreenState extends State<AccountScreen> {
 // P-27 Change password
 // ---------------------------------------------------------------------------
 
+/// [add]: an account made with Google has no password yet. No "current password": the same Google account
+/// confirms it's them, then the new password twice.
 class ChangePasswordScreen extends StatefulWidget {
-  const ChangePasswordScreen({super.key});
+  final bool add;
+  const ChangePasswordScreen({super.key, this.add = false});
   @override
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
 }
@@ -496,10 +507,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
   Future<void> _save() async {
     final e = <String, String>{};
-    if (current.text.isEmpty) e['current'] = tr('Type your current password', 'اكتب كلمة السر الحالية');
+    final add = widget.add;
+    if (!add && current.text.isEmpty) e['current'] = tr('Type your current password', 'اكتب كلمة السر الحالية');
     if (next.text.length < 8 || !RegExp(r'[a-zA-Z]').hasMatch(next.text) || !RegExp(r'\d').hasMatch(next.text)) {
       e['next'] = tr('8+ characters with letters and numbers', '8 حروف أو أكتر، فيها حروف وأرقام');
-    } else if (next.text == current.text) {
+    } else if (!add && next.text == current.text) {
       e['next'] = tr('Use a new password', 'اختار كلمة سر جديدة');
     }
     if (again.text != next.text) e['again'] = tr("The passwords don't match", 'كلمتين السر مش زي بعض');
@@ -507,12 +519,20 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     if (e.isNotEmpty) return;
     setState(() => busy = true);
     try {
-      await Api.changePassword(current.text, next.text);
+      if (add) {
+        final g = await GoogleAuth.idToken(); // the same Google account confirms it's them
+        if (g == null) return setState(() => busy = false); // closed Google's window
+        await Api.addPassword(next.text, g);
+      } else {
+        await Api.changePassword(current.text, next.text);
+      }
       HapticFeedback.lightImpact();
       if (!mounted) return;
       toast(
         context,
-        tr('Password changed ✓ Other phones are logged out.', 'كلمة السر اتغيّرت ✓ الأجهزة التانية خرجت.'),
+        add
+            ? tr('Password added ✓ You can log in with your email too.', 'كلمة السر اتعملت ✓ تقدر تدخل بالإيميل كمان.')
+            : tr('Password changed ✓ Other phones are logged out.', 'كلمة السر اتغيّرت ✓ الأجهزة التانية خرجت.'),
         above: 16,
       );
       Navigator.of(context).pop();
@@ -523,9 +543,20 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         errors = switch (x.code) {
           'WRONG_PASSWORD' => {'current': tr('The current password is wrong', 'كلمة السر الحالية غلط')},
           'NO_PASSWORD' => {'current': tr('This account logs in with Google', 'الحساب ده بيدخل بجوجل')},
+          'GOOGLE_MISMATCH' => {
+            'next': tr('Use the Google account you log in to GoPlay with', 'استخدم حساب جوجل اللي بتدخل بيه GoPlay'),
+          },
+          'HAS_PASSWORD' => {'next': tr('This account already has a password', 'الحساب ده عنده كلمة سر بالفعل')},
           _ => {'next': x.friendly},
         };
       });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          errors = {'next': tr("Google didn't answer. Try again.", 'جوجل مردش. جرّب تاني.')};
+        });
+      }
     }
   }
 
@@ -544,23 +575,28 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         decoration: _field(label, error: errors[key], suffix: eye),
       ),
     );
-    return _Page(tr('Change password', 'غيّر كلمة السر'), [
+    final add = widget.add;
+    return _Page(add ? tr('Add a password', 'اعمل كلمة سر') : tr('Change password', 'غيّر كلمة السر'), [
       const Center(child: Sticker('assets/icons/ic_lock.png', size: 104)),
       const SizedBox(height: 10),
       Text(
-        tr('Keep your account safe', 'خلّي حسابك في أمان'),
+        add ? tr('Add a password', 'اعمل كلمة سر') : tr('Keep your account safe', 'خلّي حسابك في أمان'),
         textAlign: TextAlign.center,
         style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: navy),
       ),
       const SizedBox(height: 4),
       Text(
-        tr('Other phones will be logged out.', 'الأجهزة التانية هتخرج من الحساب.'),
+        add
+            ? tr(
+                'Log in with your email too, and get back in if you forget your PIN. Google confirms it\'s you when you save.',
+                'تقدر تدخل بالإيميل كمان، وترجع لو نسيت الـ PIN. جوجل هيأكّد إنه انت لما تحفظ.',
+              )
+            : tr('Other phones will be logged out.', 'الأجهزة التانية هتخرج من الحساب.'),
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
+        style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600, height: 1.35),
       ),
       const SizedBox(height: 20),
-      box(current, tr('Current password', 'كلمة السر الحالية'), 'current'),
-      const SizedBox(height: 6),
+      if (!add) ...[box(current, tr('Current password', 'كلمة السر الحالية'), 'current'), const SizedBox(height: 6)],
       box(next, tr('New password', 'كلمة السر الجديدة'), 'next'),
       PasswordStrength(next),
       box(again, tr('New password again', 'كلمة السر الجديدة تاني'), 'again'),
@@ -683,7 +719,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
               style: const TextStyle(color: grey, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 22),
-            PinDots(pin.length, wrong: wrong),
+            PinDots(pin.length, wrong: wrong, busy: busy),
             SizedBox(
               height: 40,
               child: Center(
@@ -695,9 +731,7 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
               ),
             ),
             const Spacer(),
-            busy
-                ? const Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator())
-                : PinPad(onDigit: _digit, onDelete: _delete),
+            PinPad(onDigit: _digit, onDelete: _delete), // typing waits while busy (the dots bounce)
             if (step == 0)
               TextButton(
                 onPressed: () async {

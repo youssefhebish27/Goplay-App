@@ -259,12 +259,12 @@ class _ExitChildModeScreenState extends State<ExitChildModeScreen> {
         style: TextStyle(fontSize: 15, color: grey),
       ),
       const SizedBox(height: 22),
-      PinDots(pin.length, wrong: wrong),
+      PinDots(pin.length, wrong: wrong, busy: busy),
       SizedBox(
         height: 36,
         child: Center(
           child: busy
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
+              ? null // the dots bounce while it checks
               : wait > 0
               ? Chip2(
                   'Too many tries. Wait 0:${wait.toString().padLeft(2, '0')}',

@@ -257,31 +257,73 @@ class PinPad extends StatelessWidget {
 }
 
 /// The 4 dots over the pad. [wrong] = red.
-class PinDots extends StatelessWidget {
+/// The 4 PIN dots. [busy]: the PIN is being checked or saved, so the dots bounce one after another
+/// (in place of a spinner: nothing on the screen moves or jumps).
+class PinDots extends StatefulWidget {
   final int filled;
-  final bool wrong;
-  const PinDots(this.filled, {super.key, this.wrong = false});
+  final bool wrong, busy;
+  const PinDots(this.filled, {super.key, this.wrong = false, this.busy = false});
+
+  @override
+  State<PinDots> createState() => _PinDotsState();
+}
+
+class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
+  late final wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.busy) wave.repeat();
+  }
+
+  @override
+  void didUpdateWidget(PinDots old) {
+    super.didUpdateWidget(old);
+    if (widget.busy && !wave.isAnimating) wave.repeat();
+    if (!widget.busy && wave.isAnimating) {
+      wave
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    wave.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.ltr,
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (var i = 0; i < 4; i++)
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 9),
-            width: 18,
-            height: 18,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: i < filled ? (wrong ? red : navy) : Colors.transparent,
-              border: Border.all(color: wrong ? red : navy, width: 2.5),
+    child: AnimatedBuilder(
+      animation: wave,
+      builder: (_, _) => Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < 4; i++)
+            Transform.translate(
+              // each dot jumps a little later than the one before it
+              offset: Offset(0, widget.busy ? -7 * _hop((wave.value - i * 0.15) % 1) : 0),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 9),
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i < widget.filled || widget.busy ? (widget.wrong ? red : navy) : Colors.transparent,
+                  border: Border.all(color: widget.wrong ? red : navy, width: 2.5),
+                ),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     ),
   );
+
+  /// Up and down once in the first 40% of the cycle, then rest.
+  static double _hop(double t) => t < 0.4 ? math.sin(t / 0.4 * math.pi) : 0;
 }
 
 /// Android back on a first-setup screen closes the app (the next launch opens the same step).

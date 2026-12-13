@@ -144,13 +144,11 @@ class _CreatePinScreenState extends State<CreatePinScreen> {
         ),
       ),
       const SizedBox(height: 22),
-      PinDots(pin.length, wrong: wrong),
+      PinDots(pin.length, wrong: wrong, busy: busy),
       SizedBox(
         height: 34,
         child: Center(
-          child: busy
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
-              : message == null
+          child: busy || message == null
               ? null
               : Text(
                   message!,

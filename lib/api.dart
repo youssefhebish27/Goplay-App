@@ -382,6 +382,17 @@ class Api {
     await Store.set('token', token!);
   }
 
+  /// POST /parents/{id}/password: an account made with Google adds a password (Google confirms it's them first).
+  /// Other phones are logged out; this one keeps the new token.
+  static Future<void> addPassword(String next, String googleIdToken) async {
+    final res = await _call('POST', '/parents/$parentId/password', {
+      'newPassword': next,
+      'googleIdToken': googleIdToken,
+    });
+    token = res['data']['token'] as String;
+    await Store.set('token', token!);
+  }
+
   /// PATCH /parents/{id} name (the email and phone stay as they are)
   static Future<void> updateName(String name) => _call('PATCH', '/parents/$parentId', {'name': name});
 
@@ -509,6 +520,12 @@ class Api {
   /// POST /child/verify-pin — the Parent PIN typed on the child's phone (before Reset)
   static Future<void> childVerifyPin(String deviceToken, String pin) =>
       _call('POST', '/child/verify-pin', {'pin': pin}, deviceToken);
+
+  /// GET /child/rewards (the child's phone): the parent's rewards, cheapest first → (id, title, emoji, points)
+  static Future<List<(String, String, String, int)>> childRewards(String deviceToken) async => [
+    for (final r in (await _call('GET', '/child/rewards', null, deviceToken))['data']['rewards'] as List)
+      (r['id'] as String, r['title'] as String, r['emoji'] as String? ?? '🎁', r['points'] as int),
+  ];
 
   static Future<void> childPickHero(String deviceToken, String character) =>
       _call('PUT', '/child/character', {'character': character}, deviceToken);
