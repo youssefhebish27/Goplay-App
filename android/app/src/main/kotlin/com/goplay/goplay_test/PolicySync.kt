@@ -42,8 +42,9 @@ object PolicySync {
     private var ticks = 0
     private var lastSent = ""  // "date:minutes" already sent, so nothing is sent twice
     private var lastDate = ""  // after midnight, yesterday's final number is sent once more
-    private var lastProtection = "" // the 4 required permissions as last told to the server
-    private val REQUIRED = listOf("accessibility", "usage", "overlay", "battery")
+    private var lastProtection = "" // the 3 permissions the lock needs, as last told to the server
+    // "battery" is asked once in setup; MIUI switches it off again by itself and the lock still works, so no alarm for it
+    private val REQUIRED = listOf("accessibility", "usage", "overlay")
 
     fun start(c: Context) {
         if (started) return
@@ -127,7 +128,9 @@ object PolicySync {
             }
             try {
                 conn.outputStream.use {
-                    it.write(JSONObject().put("date", date).put("usedMin", min).put("inUse", inUse && date == today).toString().toByteArray())
+                    val body = JSONObject().put("date", date).put("usedMin", min).put("inUse", inUse && date == today)
+                        .put("apps", UsageReport.lockApps(ctx, date)) // where those minutes went (same count)
+                    it.write(body.toString().toByteArray())
                 }
                 if (conn.responseCode == 200) lastSent = "$date:$min:$inUse"
             } finally {

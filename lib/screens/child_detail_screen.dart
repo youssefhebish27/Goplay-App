@@ -777,7 +777,10 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
                             if (week != null) ...[
                               PopIn(delay: 220, child: _topApps(week!)),
                               const SizedBox(height: 14),
-                              PopIn(delay: 260, child: _WeekChart(week!.days, week!.avgMin)),
+                              PopIn(
+                                delay: 260,
+                                child: _WeekChart(_days(week!, t), t.schoolDayLimitMin, t.weekendLimitMin),
+                              ),
                             ],
                           ],
                         ),
@@ -889,9 +892,18 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
     );
   }
 
-  /// Top 5 apps (today / this week), from the phone's own records.
+  /// The 7 days, with today's bar = "Used today" (it moves live; the stored day can be 30 s behind).
+  static List<(DateTime, int)> _days(UsageWeek w, ScreenTime t) => [
+    for (final (i, (d, m)) in w.days.indexed) (d, i == w.days.length - 1 && t.usedMin > m ? t.usedMin : m),
+  ];
+
+  /// Top 5 apps (today / this week) and "Other apps" for the rest, so the list adds up to the total.
+  /// Both come from the lock's own count on the phone, the same minutes as "Used today".
   Widget _topApps(UsageWeek w) {
-    final list = weekApps ? w.week : w.today;
+    final total = weekApps ? _days(w, t!).fold<int>(0, (s, d) => s + d.$2) : t!.usedMin;
+    final top = weekApps ? w.week : w.today;
+    final other = total - top.fold<int>(0, (s, a) => s + a.min);
+    final list = [...top, if (top.isNotEmpty && other > 0) AppUse.other(tr('Other apps', 'أبلكيشنز تانية'), other)];
     final most = list.fold<int>(1, (m, a) => a.min > m ? a.min : m);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -902,9 +914,18 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  tr('Top apps', 'أكتر الأبلكيشنز'),
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navy),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('Where the time went', 'الوقت راح فين'),
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navy),
+                    ),
+                    Text(
+                      tr('${hm(total)} in total', '${hm(total)} في المجموع'),
+                      style: const TextStyle(fontSize: 13, color: grey, fontWeight: FontWeight.w700),
+                    ),
+                  ],
                 ),
               ),
               _Toggle(
@@ -968,10 +989,16 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
 }
 
 /// Last 7 days: one bar a day, today in full blue, the average on top.
+/// A day that went over its limit (school day or weekend: Friday and Saturday) is orange.
 class _WeekChart extends StatelessWidget {
   final List<(DateTime, int)> days;
-  final int avg;
-  const _WeekChart(this.days, this.avg);
+  final int schoolLimit, weekendLimit;
+  const _WeekChart(this.days, this.schoolLimit, this.weekendLimit);
+
+  int get avg => days.isEmpty ? 0 : (days.fold<int>(0, (s, d) => s + d.$2) / days.length).round();
+  int limitOf(DateTime d) =>
+      d.weekday == DateTime.friday || d.weekday == DateTime.saturday ? weekendLimit : schoolLimit;
+  bool over((DateTime, int) d) => d.$2 > limitOf(d.$1);
 
   static const _en = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   static const _ar = ['اتنين', 'تلات', 'أربع', 'خميس', 'جمعة', 'سبت', 'حد'];
@@ -1026,14 +1053,20 @@ class _WeekChart extends StatelessWidget {
                               height: 6 + 100 * v,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(8),
-                                gradient: i == days.length - 1
+                                gradient: over(days[i])
+                                    ? const LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [Color(0xFFFFB547), Color(0xFFF59E0B)],
+                                      )
+                                    : i == days.length - 1
                                     ? const LinearGradient(
                                         begin: Alignment.topCenter,
                                         end: Alignment.bottomCenter,
                                         colors: [Color(0xFF22C59A), Color(0xFF1E88E5)],
                                       )
                                     : null,
-                                color: i == days.length - 1 ? null : const Color(0xFFD5E6F7),
+                                color: over(days[i]) || i == days.length - 1 ? null : const Color(0xFFD5E6F7),
                               ),
                             ),
                           ),
@@ -1053,6 +1086,23 @@ class _WeekChart extends StatelessWidget {
               ],
             ),
           ),
+          if (days.any(over)) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(4)),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  tr('Went over the daily limit', 'عدّى الحد اليومي'),
+                  style: const TextStyle(fontSize: 12.5, color: grey, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1215,7 +1265,7 @@ class _AppRow extends StatelessWidget {
                     color: letterColor.withValues(alpha: 0.15),
                     child: Center(
                       child: Text(
-                        app.name.characters.first.toUpperCase(),
+                        app.pkg == AppUse.otherKey ? '⋯' : app.name.characters.first.toUpperCase(),
                         style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: letterColor),
                       ),
                     ),

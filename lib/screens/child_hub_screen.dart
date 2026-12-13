@@ -308,7 +308,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   Future<bool> _protectionLost() async {
     if (leaving) return true;
     final p = await Guard.permissions();
-    if (requiredPerms.every((r) => p[r.key] == true)) return false;
+    if (guardKeys.every((k) => p[k] == true)) return false;
     leaving = true;
     unawaited(Guard.report(l!.deviceToken, p));
     if (mounted) goTo(context, ProtectScreen(l!));

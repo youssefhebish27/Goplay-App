@@ -123,6 +123,11 @@ const perms = [
 
 final requiredPerms = perms.where((p) => p.required).toList();
 
+/// After setup: the permissions the lock can't work without. If one goes off, the child goes back to this
+/// screen and the parent is told. "Keep GoPlay running" is not here: MIUI switches it off again by itself
+/// (after a restart or the screen turning off) while the lock keeps working.
+const guardKeys = ['accessibility', 'usage', 'overlay'];
+
 class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserver {
   Map<String, bool> status = {};
   Map<String, bool>? reported; // what the server last heard

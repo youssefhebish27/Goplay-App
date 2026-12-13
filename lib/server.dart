@@ -43,8 +43,13 @@ class Server {
   /// "192.168.43.120" from the full address (shown on the "can't find" page).
   static String get host => Uri.tryParse(url)?.host ?? '';
 
+  /// Built for the online server (--dart-define=API_URL=https://…): that address only, no search on the Wi-Fi.
+  static bool get online => built.startsWith('https://');
+
   /// Finds the server and sets [url]. False when no server answered.
   static Future<bool> find() async {
+    // The online server may be waking up (free plan, about 50 s): the requests wait for it, no laptop search.
+    if (online) return _use(built);
     final saved = await _saved();
     for (final u in {if (saved != null && saved.isNotEmpty) saved, if (built.isNotEmpty && built != 'test') built}) {
       if (await _isGoPlay(u)) return _use(u);

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.Base64
 import com.goplay.lock.Apps
+import com.goplay.lock.Prefs
 import com.goplay.lock.Screen
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,7 +16,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * The parent's "Last 7 days" and "Top apps", from Android's own usage records (Usage access is one of
+ * The parent's "Last 7 days" and "Top apps". A day GoPlay was running uses the lock's own count
+ * (Prefs.appsMs: the same seconds as the time limit, so the apps add up to "Used today"). Other days
+ * (before setup) come from Android's own usage records (Usage access is one of
  * the required permissions, so it works for the days before GoPlay was set up too).
  * Time in GoPlay, calls and the home screen is not counted (same rule as the lock's own count).
  */
@@ -77,17 +80,14 @@ object UsageReport {
         // still open now
         cur?.let { if (pausedAt > 0) add(it, start, pausedAt) else if (Screen.inUse(ctx)) add(it, start, now) }
 
-        val pm = ctx.packageManager
-        val names = HashMap<String, String>()
-        fun name(pkg: String) = names.getOrPut(pkg) {
-            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg).take(100)
-        }
+        fun name(pkg: String) = appName(ctx, pkg)
 
+        val prefs = Prefs.get(ctx)
         val days = JSONArray()
         val shown = LinkedHashSet<String>()
         for (i in DAYS - 1 downTo 0) {
             val date = today.minusDays(i.toLong()).toString()
-            val apps = perDay[date] ?: HashMap()
+            val apps = prefs.appsMs(date).filterKeys { it != "?" }.takeIf { it.isNotEmpty() } ?: perDay[date] ?: HashMap()
             val list = JSONArray()
             apps.entries.sortedByDescending { it.value }.take(10).forEach { (pkg, ms) ->
                 val min = (ms / 60_000).toInt()
@@ -105,6 +105,25 @@ object UsageReport {
             sent += pkg
         }
         return JSONObject().put("days", days).put("icons", icons) to sent
+    }
+
+    private val names = HashMap<String, String>()
+
+    /** The app's name as the phone shows it ("Home screen" for the launcher). */
+    fun appName(ctx: Context, pkg: String): String = names.getOrPut(pkg) {
+        if (pkg == Apps.home(ctx)) return@getOrPut "Home screen"
+        val pm = ctx.packageManager
+        runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg).take(100)
+    }
+
+    /** Today's apps from the lock's own count, for POST /child/usage (top 10, whole minutes). */
+    fun lockApps(ctx: Context, date: String): JSONArray {
+        val list = JSONArray()
+        Prefs.get(ctx).appsMs(date).filterKeys { it != "?" }.entries.sortedByDescending { it.value }.take(10).forEach { (pkg, ms) ->
+            val min = (ms / 60_000).toInt()
+            if (min > 0) list.put(JSONObject().put("pkg", pkg).put("name", appName(ctx, pkg)).put("min", min))
+        }
+        return list
     }
 
     /** The app's icon as a 96 px PNG, base64. */

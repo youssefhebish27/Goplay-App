@@ -180,6 +180,11 @@ class AppUse {
   final String pkg, name;
   final int min;
   final Uint8List? icon;
+
+  /// The rest of the time, not in the top 5: "Other apps".
+  const AppUse.other(this.name, this.min) : pkg = otherKey, icon = null;
+  static const otherKey = '~other';
+
   AppUse.fromJson(Map<String, dynamic> j)
     : pkg = j['pkg'] as String,
       name = j['name'] as String,
@@ -534,7 +539,8 @@ class Api {
         req.headers.contentType = ContentType.json;
         req.write(jsonEncode(body));
       }
-      final res = await req.close().timeout(const Duration(seconds: 15));
+      // online: the free server sleeps after 15 idle minutes and takes about 50 s to wake up
+      final res = await req.close().timeout(Duration(seconds: Server.online ? 70 : 15));
       final text = await res.transform(utf8.decoder).join();
       final json = text.isEmpty ? <String, dynamic>{} : jsonDecode(text) as Map<String, dynamic>;
       if (res.statusCode >= 200 && res.statusCode < 300) return json;

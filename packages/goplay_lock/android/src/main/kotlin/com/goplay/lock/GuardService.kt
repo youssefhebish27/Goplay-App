@@ -2,6 +2,8 @@ package com.goplay.lock
 
 import android.app.KeyguardManager
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -20,6 +22,15 @@ import android.util.Log
 class GuardService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var lastTick = 0L
+    // What was true since the last tick: was the time counted, and which app was in front?
+    // A tick comes on every change (an app opens, the screen goes on or off, the phone is unlocked),
+    // so the time between two ticks belongs to the app that was in front at the first one.
+    private var counting = false
+    private var countingPkg: String? = null
+
+    private val screenEvents = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = kick(c)
+    }
 
     private val loop = object : Runnable {
         override fun run() {
@@ -46,6 +57,9 @@ class GuardService : Service() {
         if (Build.VERSION.SDK_INT >= 34) startForeground(Notifs.GUARD_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(Notifs.GUARD_ID, n)
         lastTick = SystemClock.elapsedRealtime()
+        registerReceiver(screenEvents, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
+        })
         LockEngine.get(this) // warm the lock screen now, so it shows at once later
         main.post(loop)
         Log.i(TAG, "guard started")
@@ -63,14 +77,17 @@ class GuardService : Service() {
         lastTick = el
 
         // Count screen time: screen on + unlocked + not GoPlay / calls (BR-03), and not while locked.
+        // The time since the last tick is counted by what was true then, for the app that was in front then.
         val fg = Foreground.pkg
-        if (!LockStateHolder.state.isLocked && Screen.inUse(this) && !Apps.isExempt(this, fg)) prefs.addUsedMs(date, delta)
+        if (counting && delta > 0) prefs.addUsedMs(date, countingPkg, delta)
 
         val local = (prefs.usedMs(date) / 60_000).toInt()
         val usedMin = maxOf(local, if (policy.date == date) policy.usedMinServer else 0)
         val state = PolicyEngine.decide(policy, now, usedMin)
         val was = LockStateHolder.state
         LockStateHolder.update(this, state, policy, usedMin)
+        counting = !state.isLocked && Screen.inUse(this) && !Apps.isExempt(this, fg)
+        countingPkg = fg
         Warnings.check(this, policy, state, now) // C-04b: 5 and 1 minutes before a lock
 
         // The lock ended by itself (timer or schedule) while the lock screen was up → back to GoPlay.
@@ -83,6 +100,7 @@ class GuardService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(loop)
+        runCatching { unregisterReceiver(screenEvents) }
         instance = null
         Wall.hide()
         Log.i(TAG, "guard stopped")

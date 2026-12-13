@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 
 /** The memory: a small private file on the phone that survives restarts. */
 class Prefs private constructor(ctx: Context) {
@@ -40,8 +41,28 @@ class Prefs private constructor(ctx: Context) {
 
     // --- screen time counted on this phone, per Cairo day ---
     fun usedMs(date: String) = sp.getLong("used_$date", 0)
-    fun addUsedMs(date: String, ms: Long) = sp.edit().putLong("used_$date", usedMs(date) + ms).apply()
-    fun resetUsed(date: String) = sp.edit().remove("used_$date").apply()
+    fun resetUsed(date: String) = sp.edit().remove("used_$date").remove("apps_$date").apply()
+
+    /** Where that day's counted time went: app → ms. It adds up to usedMs(date) (same count, same moment). */
+    fun appsMs(date: String): Map<String, Long> = runCatching {
+        val o = JSONObject(sp.getString("apps_$date", null) ?: return emptyMap())
+        o.keys().asSequence().associateWith { o.getLong(it) }
+    }.getOrDefault(emptyMap())
+
+    /** Counts ms of screen time for the day, and for the app that was in front. Days older than 10 are dropped. */
+    fun addUsedMs(date: String, pkg: String?, ms: Long) {
+        val apps = runCatching { JSONObject(sp.getString("apps_$date", null) ?: "{}") }.getOrDefault(JSONObject())
+        val key = pkg ?: "?"
+        apps.put(key, apps.optLong(key) + ms)
+        val e = sp.edit().putLong("used_$date", usedMs(date) + ms).putString("apps_$date", apps.toString())
+        if (!sp.contains("apps_$date")) { // a new day: forget the old ones
+            val oldest = runCatching { LocalDate.parse(date).minusDays(10).toString() }.getOrNull()
+            if (oldest != null) sp.all.keys
+                .filter { (it.startsWith("used_") || it.startsWith("apps_")) && it.substring(5) < oldest }
+                .forEach { e.remove(it) }
+        }
+        e.apply()
+    }
 
     fun clear() { sp.edit().clear().apply(); cached = null }
 
