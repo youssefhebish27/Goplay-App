@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.goplay.goplay_ar" // the Arabic copy: its own app, next to GoPlay
+        applicationId = "com.goplay.goplay_test"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 26 // same as the other GoPlay modules (Android 8+)
