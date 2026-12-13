@@ -555,7 +555,7 @@ class ResetButton extends StatelessWidget {
                       if (pin.text.length != 4) return set(() => error = 'Type the 4 digits');
                       set(() => busy = true);
                       try {
-                        await Api.childVerifyPin(link.deviceToken, pin.text);
+                        await Api.childDisconnect(link.deviceToken, pin.text); // the parent's app hears it now
                         if (c.mounted) Navigator.pop(c, true);
                       } on ApiError catch (e) {
                         set(() {

@@ -20,6 +20,11 @@ export const verifyPin = async (req, res) => {
   res.json({ data: await service.verifyChildPin(req.user.childId, req.body.pin) });
 };
 
+export const disconnect = async (req, res) => {
+  await service.disconnectFromPhone(req.device, req.body.pin);
+  res.status(204).end();
+};
+
 export const character = async (req, res) => {
   res.json({ data: await service.setCharacter(req.user.childId, req.body.character) });
 };

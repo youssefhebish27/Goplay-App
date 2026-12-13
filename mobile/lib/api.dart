@@ -521,6 +521,17 @@ class Api {
   static Future<void> childVerifyPin(String deviceToken, String pin) =>
       _call('POST', '/child/verify-pin', {'pin': pin}, deviceToken);
 
+  /// POST /child/disconnect: the Parent PIN typed on the child's phone; the server disconnects this phone and
+  /// tells the parent at once. A server without it yet (404) → only the PIN is checked, as before.
+  static Future<void> childDisconnect(String deviceToken, String pin) async {
+    try {
+      await _call('POST', '/child/disconnect', {'pin': pin}, deviceToken);
+    } on ApiError catch (e) {
+      if (e.status != 404) rethrow;
+      await childVerifyPin(deviceToken, pin);
+    }
+  }
+
   /// GET /child/rewards (the child's phone): the parent's rewards, cheapest first → (id, title, emoji, points)
   static Future<List<(String, String, String, int)>> childRewards(String deviceToken) async => [
     for (final r in (await _call('GET', '/child/rewards', null, deviceToken))['data']['rewards'] as List)

@@ -75,3 +75,12 @@ export const verifyChildPin = async (childId, pin) => {
   if (!child) throw new AppError(404, "CHILD_NOT_FOUND", "Child not found");
   return verifyParentPin(child.parentId, { pin });
 };
+
+// -> POST /child/disconnect: the parent types the Parent PIN on the child's phone and disconnects it there.
+//    The phone stops being watched at once, and the parent's app hears it (no more "Open · Lock now" for a phone
+//    that left). Same PIN rules (5 wrong tries lock it for a while).
+export const disconnectFromPhone = async (device, pin) => {
+  await verifyChildPin(device.childId, pin);
+  await prisma.childDevice.update({ where: { id: device.id }, data: { revokedAt: new Date() } });
+  await notifyAboutChild(device.childId, "DEVICE_DISCONNECTED", { model: device.model });
+};

@@ -118,3 +118,22 @@ devicesRoutes.put("/child/character", auth("device"), validate(characterSchema),
  *       403: { description: "PIN_WRONG (with triesLeft) or PIN_LOCKED" }
  */
 devicesRoutes.post("/child/verify-pin", auth("device"), validate(childPinSchema), ctrl.verifyPin);
+
+/**
+ * @swagger
+ * /api/v1/child/disconnect:
+ *   post:
+ *     summary: Disconnect this phone from the child's phone
+ *     description: "The parent types the Parent PIN on the child's phone. The phone is disconnected (its token stops working) and the parent gets a DEVICE_DISCONNECTED notification at once."
+ *     tags: [Child phone]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { type: object, required: [pin], properties: { pin: { type: string, example: "4826" } } }
+ *     responses:
+ *       204: { description: "Disconnected." }
+ *       403: { description: "PIN_WRONG (with triesLeft) or PIN_LOCKED" }
+ */
+devicesRoutes.post("/child/disconnect", auth("device"), validate(childPinSchema), ctrl.disconnect);

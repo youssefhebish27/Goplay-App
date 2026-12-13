@@ -1221,6 +1221,14 @@ class NoticeCard extends StatelessWidget {
         tr("$who's phone is connected", 'تليفون $who اتربط'),
         (n.data['model'] as String?) ?? '',
       ),
+      'DEVICE_DISCONNECTED' => (
+        '📴',
+        tr("$who's phone was disconnected", 'تليفون $who اتفصل'),
+        tr(
+          'Disconnected on the phone with your PIN. Connect it again from Home.',
+          'اتفصل من التليفون بالـ PIN بتاعك. اربطه تاني من الرئيسية.',
+        ),
+      ),
       _ => ('🔔', n.type, ''),
     };
   }
