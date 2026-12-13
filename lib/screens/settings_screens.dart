@@ -14,6 +14,7 @@ import '../lang.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'delete_account_screen.dart';
 import 'forgot_pin_screen.dart';
 import 'pin_screens.dart';
 import 'start_screens.dart';
@@ -461,6 +462,17 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
             ),
           ],
+        ),
+      ),
+      const SizedBox(height: 26),
+      Center(
+        child: TextButton.icon(
+          onPressed: () => Navigator.of(context).push(fadeRoute<void>(const DeleteAccountScreen())),
+          icon: const Icon(Icons.delete_outline_rounded, color: red, size: 20),
+          label: Text(
+            tr('Delete my account', 'امسح حسابي'),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: red),
+          ),
         ),
       ),
     ], bottom: BigButton(tr('Save', 'احفظ'), busy: busy, onTap: busy ? null : _save));

@@ -366,6 +366,11 @@ class Api {
     {'pin': pin, 'password': ?password, 'googleIdToken': ?googleIdToken},
   );
 
+  /// DELETE /parents/{id} with the account password (or Google): the account, the children and their rules are
+  /// deleted for good; the children's phones are let go at their next sync.
+  static Future<void> deleteAccount({String? password, String? googleIdToken}) =>
+      _call('DELETE', '/parents/$parentId', {'password': ?password, 'googleIdToken': ?googleIdToken});
+
   /// PATCH /parents/{id}/pin with the old PIN (P-28 Change PIN)
   static Future<void> changePin(String currentPin, String pin) =>
       _call('PATCH', '/parents/$parentId/pin', {'pin': pin, 'currentPin': currentPin});
