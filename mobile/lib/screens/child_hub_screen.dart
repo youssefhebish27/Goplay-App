@@ -98,8 +98,11 @@ class _AllSetScreenState extends State<AllSetScreen> {
   Widget build(BuildContext context) {
     final l = widget.link;
     final time = weekend == school
-        ? 'You get ${hoursWords(school)} a day'
-        : 'You get ${hoursWords(school)} on school days and ${hoursWords(weekend)} on weekends';
+        ? tr('You get ${hoursWords(school)} a day', 'ليك ${hoursWords(school)} في اليوم')
+        : tr(
+            'You get ${hoursWords(school)} on school days and ${hoursWords(weekend)} on weekends',
+            'ليك ${hoursWords(school)} في أيام المدرسة و${hoursWords(weekend)} في الإجازة',
+          );
     Widget check(String text, int delay) => PopIn(
       delay: delay,
       child: Padding(
@@ -146,16 +149,16 @@ class _AllSetScreenState extends State<AllSetScreen> {
                       PopIn(
                         delay: 150,
                         child: Text(
-                          "You're all set, ${l.childName}!",
+                          tr("You're all set, ${l.childName}!", 'كله جاهز يا ${l.childName}!'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: navy),
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const PopIn(
+                      PopIn(
                         delay: 250,
                         child: Text(
-                          'Your phone is protected now. 🛡️',
+                          tr('Your phone is protected now. 🛡️', 'تليفونك محمي دلوقتي. 🛡️'),
                           style: TextStyle(fontSize: 16.5, color: grey, fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -171,15 +174,24 @@ class _AllSetScreenState extends State<AllSetScreen> {
                         child: Column(
                           children: [
                             check(time, 400),
-                            check('Missions give you extra time ⭐', 520),
-                            check('Calls always work, even when locked 📞', 640),
+                            check(tr('Missions give you extra time ⭐', 'المهمات بتديك وقت زيادة ⭐'), 520),
+                            check(
+                              tr(
+                                'Calls always work, even when locked 📞',
+                                'المكالمات شغالة على طول، حتى والتليفون مقفول 📞',
+                              ),
+                              640,
+                            ),
                           ],
                         ),
                       ),
                       const Spacer(flex: 2),
                       PopIn(
                         delay: 800,
-                        child: KidButton("Let's go! 🚀", onTap: () => goTo(context, ChildReadyScreen(l))),
+                        child: KidButton(
+                          tr("Let's go! 🚀", 'يلا بينا! 🚀'),
+                          onTap: () => goTo(context, ChildReadyScreen(l)),
+                        ),
                       ),
                     ],
                   ),
@@ -351,18 +363,39 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
 
   /// What the hero says, by state.
   String get _bubble {
-    if (childMode) return "Hi $first! You're playing on $who's phone. Have fun! 🎉";
+    if (childMode) {
+      return tr(
+        "Hi $first! You're playing on $who's phone. Have fun! 🎉",
+        'أهلًا يا $first! إنت بتلعب على تليفون $who. استمتع! 🎉',
+      );
+    }
     switch (state) {
       case 'MANUAL':
-        return '$who paused your phone for a bit. Time for something fun offline! 🎨';
+        return tr(
+          '$who paused your phone for a bit. Time for something fun offline! 🎨',
+          '$who وقّف تليفونك شوية. وقت حاجة حلوة من غير موبايل! 🎨',
+        );
       case 'TIME_UP':
-        return "That's all your screen time for today. Great job! 🌟";
+        return tr(
+          "That's all your screen time for today. Great job! 🌟",
+          'ده كل وقت الشاشة بتاعك النهارده. برافو عليك! 🌟',
+        );
       case 'SCHEDULE':
-        return "It's ${s['name'] ?? 'quiet'} time 🌙 Your phone is resting.";
+        return tr(
+          "It's ${s['name'] ?? 'quiet'} time 🌙 Your phone is resting.",
+          'دلوقتي وقت ${s['name'] ?? 'الراحة'} 🌙 تليفونك بيرتاح.',
+        );
     }
-    if (minutesLeft == null && s.isNotEmpty) return 'Hi $first! Have an awesome day 🎉';
-    if (left <= 10) return 'Only ${hm(left)} left, $first. Finish up soon! ⏰';
-    return 'Hi $first! You have ${hm(left)} to play today 🎮';
+    if (minutesLeft == null && s.isNotEmpty) {
+      return tr('Hi $first! Have an awesome day 🎉', 'أهلًا يا $first! يومك جميل 🎉');
+    }
+    if (left <= 10) {
+      return tr('Only ${hm(left)} left, $first. Finish up soon! ⏰', 'فاضل ${hm(left)} بس يا $first. خلّص قريب! ⏰');
+    }
+    return tr(
+      'Hi $first! You have ${hm(left)} to play today 🎮',
+      'أهلًا يا $first! قدامك ${hm(left)} تلعب النهارده 🎮',
+    );
   }
 
   @override
@@ -425,17 +458,22 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
               children: [
                 childMode
                     ? Chip2(
-                        "🏠 On $who's phone",
+                        tr("🏠 On $who's phone", '🏠 على تليفون $who'),
                         color: const Color(0xFF8A5A00),
                         background: const Color(0xFFFFF1CC),
                         small: true,
                       )
-                    : const Chip2('✓ Protected', color: green, background: greenBg, small: true),
+                    : Chip2(tr('✓ Protected', '✓ محمي'), color: green, background: greenBg, small: true),
                 const Spacer(),
-                _roundButton(Icons.face_retouching_natural_rounded, 'My hero', _myHero),
+                _roundButton(Icons.face_retouching_natural_rounded, tr('My hero', 'بطلي'), _myHero),
                 if (childMode) ...[
                   const SizedBox(width: 8),
-                  _roundButton(Icons.lock_rounded, 'Back to the parent (PIN)', _parent, label: 'Parent'),
+                  _roundButton(
+                    Icons.lock_rounded,
+                    tr('Back to the parent (PIN)', 'رجوع للأب أو الأم (PIN)'),
+                    _parent,
+                    label: tr('Parent', 'الأهل'),
+                  ),
                 ],
               ],
             ),
@@ -461,14 +499,14 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
             PopIn(delay: 90, child: childMode ? _freePlay() : _timeCard()),
             if (!childMode) ...[
               const SizedBox(height: 22),
-              _title('📅', 'Today'),
+              _title('📅', tr('Today', 'النهارده')),
               const SizedBox(height: 10),
               PopIn(delay: 180, child: Column(children: _todayTimes(schedules))),
             ],
             const SizedBox(height: 22),
             PopIn(delay: 220, child: _shop()),
             const SizedBox(height: 22),
-            _title('✨', 'Coming soon'),
+            _title('✨', tr('Coming soon', 'قريبًا')),
             const SizedBox(height: 10),
             PopIn(delay: 270, child: _soonStrip()),
             if (!childMode) ...[const SizedBox(height: 22), Center(child: ResetButton(link: l!))],
@@ -534,7 +572,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      low ? 'Almost done!' : 'Time left today',
+                      low ? tr('Almost done!', 'قرّب يخلص!') : tr('Time left today', 'الوقت الفاضل النهارده'),
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
@@ -543,13 +581,13 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Used ${hm(used)} of ${hm(allowed)}',
+                      tr('Used ${hm(used)} of ${hm(allowed)}', 'استخدمت ${hm(used)} من ${hm(allowed)}'),
                       style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w700),
                     ),
                     if (allowed > limit) ...[
                       const SizedBox(height: 4),
                       Text(
-                        '+${hm(allowed - limit)} extra today 🎉',
+                        tr('+${hm(allowed - limit)} extra today 🎉', '+${hm(allowed - limit)} زيادة النهارده 🎉'),
                         style: const TextStyle(fontSize: 13.5, color: green, fontWeight: FontWeight.w800),
                       ),
                     ],
@@ -560,7 +598,8 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
           ),
           const SizedBox(height: 14),
           Pressable(
-            onTap: () => toast(context, 'Missions are coming soon! 🎯', info: true, above: 12),
+            onTap: () =>
+                toast(context, tr('Missions are coming soon! 🎯', 'المهمات جاية قريب! 🎯'), info: true, above: 12),
             child: Container(
               padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
               decoration: BoxDecoration(color: const Color(0xFFFFF6DB), borderRadius: BorderRadius.circular(16)),
@@ -568,17 +607,17 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
                 children: [
                   const Text('⭐', style: TextStyle(fontSize: 20)),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Earn more time with missions',
+                      tr('Earn more time with missions', 'اكسب وقت زيادة بالمهمات'),
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navy),
                     ),
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-                    child: const Text(
-                      'Soon',
+                    child: Text(
+                      tr('Soon', 'قريبًا'),
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF8A6A00)),
                     ),
                   ),
@@ -604,7 +643,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
         const SizedBox(width: 12),
         Expanded(
           child: Text(
-            'Free play time with $who. No timer on this phone!',
+            tr('Free play time with $who. No timer on this phone!', 'وقت لعب مع $who. مفيش عدّاد على التليفون ده!'),
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy),
           ),
         ),
@@ -621,14 +660,14 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
       children: [
         Row(
           children: [
-            _title('🎁', 'Reward Shop'),
+            _title('🎁', tr('Reward Shop', 'متجر الجوايز')),
             const Spacer(),
-            const Chip2('⭐ 0 stars', color: Color(0xFF8A5A00), background: Color(0xFFFFF1CC), small: true),
+            Chip2(tr('⭐ 0 stars', '⭐ 0 نجمة'), color: Color(0xFF8A5A00), background: Color(0xFFFFF1CC), small: true),
           ],
         ),
         const SizedBox(height: 4),
         Text(
-          'Things you can get from $who with your stars',
+          tr('Things you can get from $who with your stars', 'حاجات تاخدها من $who بنجومك'),
           style: const TextStyle(fontSize: 13.5, color: grey, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 10),
@@ -644,7 +683,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'No rewards yet. Ask $who to add some!',
+                    tr('No rewards yet. Ask $who to add some!', 'مفيش جوايز لسه. اطلب من $who يضيف شوية!'),
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navy),
                   ),
                 ),
@@ -665,7 +704,10 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
                 list[i].$3,
                 onTap: () => toast(
                   context,
-                  'You need ${list[i].$3} ⭐ for this. Missions are coming soon to earn stars!',
+                  tr(
+                    'You need ${list[i].$3} ⭐ for this. Missions are coming soon to earn stars!',
+                    'محتاج ${list[i].$3} ⭐ عشان دي. المهمات جاية قريب عشان تكسب نجوم!',
+                  ),
                   info: true,
                   above: 12,
                 ),
@@ -704,9 +746,17 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        item('🎯', 'Missions', 'Fun real-life missions from $who are coming soon!'),
-        item('💬', 'Messages', 'Messages from $who are coming soon!'),
-        item('📸', 'Photos', 'Your mission photos will live here. Coming soon!'),
+        item(
+          '🎯',
+          tr('Missions', 'المهمات'),
+          tr('Fun real-life missions from $who are coming soon!', 'مهمات حلوة في الحقيقة من $who جاية قريب!'),
+        ),
+        item('💬', tr('Messages', 'الرسايل'), tr('Messages from $who are coming soon!', 'رسايل $who جاية قريب!')),
+        item(
+          '📸',
+          tr('Photos', 'الصور'),
+          tr('Your mission photos will live here. Coming soon!', 'صور مهماتك هتبقى هنا. قريبًا!'),
+        ),
       ],
     );
   }
@@ -721,7 +771,13 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
         if ((x['days'] as List?)?.contains(today) ?? true) x,
     ]..sort((a, b) => '${a['start']}'.compareTo('${b['start']}'));
     if (list.isEmpty) {
-      return [const _Row('🌈', 'No quiet times today', 'Only your daily limit counts today.')];
+      return [
+        _Row(
+          '🌈',
+          tr('No quiet times today', 'مفيش أوقات راحة النهارده'),
+          tr('Only your daily limit counts today.', 'النهارده الحد اليومي بس هو اللي بيتحسب.'),
+        ),
+      ];
     }
     int mins(Object? t) {
       final p = '$t'.split(':');
@@ -740,9 +796,9 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
           if (next) nextMarked = true;
           return _Row(
             _scheduleEmoji(x['name'] as String? ?? ''),
-            x['name'] as String? ?? 'Quiet time',
+            x['name'] as String? ?? tr('Quiet time', 'وقت راحة'),
             '${clockTime(x['start'])} – ${clockTime(x['end'])}',
-            tag: on ? 'Now' : (next ? 'in ${hm(a - now)}' : null),
+            tag: on ? tr('Now', 'دلوقتي') : (next ? tr('in ${hm(a - now)}', 'بعد ${hm(a - now)}') : null),
             dim: over,
           );
         }(),
@@ -829,7 +885,7 @@ class _RewardCard extends StatelessWidget {
                 const Icon(Icons.lock_rounded, size: 13, color: Color(0xFF6B4E00)),
                 const SizedBox(width: 4),
                 Text(
-                  '$points ⭐',
+                  tr('$points ⭐', '$points ⭐'),
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF6B4E00)),
                 ),
               ],
@@ -857,7 +913,7 @@ class _Row extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: tag == 'Now' ? Border.all(color: const Color(0xFF7C6CF2), width: 2) : null,
+        border: tag == tr('Now', 'دلوقتي') ? Border.all(color: const Color(0xFF7C6CF2), width: 2) : null,
       ),
       child: Row(
         children: [
@@ -885,7 +941,7 @@ class _Row extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: tag == 'Now' ? const Color(0xFF7C6CF2) : const Color(0xFFEFF4FB),
+                color: tag == tr('Now', 'دلوقتي') ? const Color(0xFF7C6CF2) : const Color(0xFFEFF4FB),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -893,7 +949,7 @@ class _Row extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w900,
-                  color: tag == 'Now' ? Colors.white : navy,
+                  color: tag == tr('Now', 'دلوقتي') ? Colors.white : navy,
                 ),
               ),
             ),

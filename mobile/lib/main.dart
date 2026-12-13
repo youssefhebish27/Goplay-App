@@ -76,13 +76,16 @@ Future<void> lockMain() async {
     Lang.notifier.value = await GoplayLock.language();
   } catch (_) {}
   runApp(
-    MaterialApp(
-      title: 'GoPlay',
-      debugShowCheckedModeBanner: false,
-      theme: theme,
-      builder: (context, child) =>
-          Directionality(textDirection: Lang.ar ? TextDirection.rtl : TextDirection.ltr, child: child!),
-      home: const LockScreen(),
+    ValueListenableBuilder<String>(
+      valueListenable: Lang.notifier, // the lock screen updates it when the app's language changed
+      builder: (_, lang, _) => MaterialApp(
+        title: 'GoPlay',
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        builder: (context, child) =>
+            Directionality(textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr, child: child!),
+        home: const LockScreen(),
+      ),
     ),
   );
 }

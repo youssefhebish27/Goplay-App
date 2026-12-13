@@ -61,7 +61,7 @@ class ChildLink {
       deviceId: d['deviceId'] as String,
       childName: child['name'] as String,
       character: child['character'] as String?,
-      kidsCallMe: parent?['kidsCallMe'] as String? ?? 'Mum',
+      kidsCallMe: parent?['kidsCallMe'] as String? ?? tr('Mum', 'ماما'),
       todayLimitMin: policy?['todayLimitMin'] as int? ?? 180,
     );
   }
