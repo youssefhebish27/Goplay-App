@@ -1,0 +1,23 @@
+# Each project has its own .gitignore (backend/, mobile/). This one covers the whole repo.
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.idea/
+.vscode/
+*.iml
+
+# Secrets (never commit)
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+key.properties
+
+# Build outputs anywhere
+*.apk
+*.aab
