@@ -15,9 +15,12 @@ const greenBg = Color(0xFFE2F6EC);
 const amberBg = Color(0xFFFFF1CC);
 const amberText = Color(0xFF8A5A00);
 
-// Nunito has no Arabic letters: Arabic text falls back to the phone's own Arabic font.
+// Nunito has no Arabic letters: every Arabic letter is drawn with Baloo Bhaijaan 2 (rounded, like Nunito),
+// so English words inside Arabic text (GoPlay, PIN) stay in Nunito.
+const arabicFont = 'BalooBhaijaan2';
 final theme = ThemeData(
   fontFamily: 'Nunito',
+  fontFamilyFallback: const [arabicFont],
   colorSchemeSeed: blue,
   scaffoldBackgroundColor: cream,
   // A light page change (fade + small slide): the default Android zoom is heavy on older tablets.

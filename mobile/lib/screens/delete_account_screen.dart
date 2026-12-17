@@ -27,7 +27,11 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   void initState() {
     super.initState();
     Api.me().then((m) => mounted ? setState(() => me = m) : null).catchError((Object e) {
-      if (mounted) setState(() => error = e is ApiError ? e.friendly : '$e');
+      if (mounted) {
+        setState(
+          () => error = e is ApiError ? e.friendly : tr('Something went wrong. Try again.', 'حصلت مشكلة. جرّب تاني.'),
+        );
+      }
     });
   }
 

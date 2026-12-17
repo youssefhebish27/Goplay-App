@@ -108,6 +108,16 @@ object PolicySync {
         }
     }
 
+    /**
+     * The request is finished: read the rest of the answer and give the connection back, so the next request
+     * (a lock!) goes out at once. disconnect() would close it, and opening a new secure one takes 0.2–0.5 s on
+     * an old phone. Android closes it by itself after 5 quiet minutes.
+     */
+    private fun done(conn: HttpURLConnection) {
+        val ok = runCatching { (conn.errorStream ?: conn.inputStream).use { it.readBytes() } }.isSuccess
+        if (!ok) conn.disconnect()
+    }
+
     /** POST /child/usage {date, usedMin}: the minutes the guard counted today (and yesterday's last number). */
     private fun sendUsage(ctx: Context, prefs: Prefs, api: String, token: String) {
         val today = CairoDay.of(TrustedClock.now(prefs))
@@ -136,7 +146,7 @@ object PolicySync {
                 }
                 if (conn.responseCode == 200) lastSent = "$date:$min:$inUse"
             } finally {
-                conn.disconnect()
+                done(conn)
             }
         }
     }
@@ -164,19 +174,20 @@ object PolicySync {
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             if (conn.responseCode == 200) lastProtection = now
         } finally {
-            conn.disconnect()
+            done(conn)
         }
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        val ar = com.goplay.lock.Prefs.get(ctx).ar()
         if (REQUIRED.all { st[it] == true }) { nm.cancel(PROTECTION_ID); return }
         Log.i(TAG, "protection off: $now")
         if (nm.getNotificationChannel(CH_PROTECTION) == null)
-            nm.createNotificationChannel(NotificationChannel(CH_PROTECTION, "GoPlay protection", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(NotificationChannel(CH_PROTECTION, if (ar) "حماية GoPlay" else "GoPlay protection", NotificationManager.IMPORTANCE_HIGH))
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
             PendingIntent.getActivity(ctx, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val n = Notifs.styled(ctx, Notification.Builder(ctx, CH_PROTECTION))
-            .setContentTitle("🛡️ GoPlay needs you")
-            .setContentText("A setting was turned off. Tap to turn it on again.")
+            .setContentTitle(if (ar) "🛡️ GoPlay محتاجك" else "🛡️ GoPlay needs you")
+            .setContentText(if (ar) "في إعداد اتقفل. دوس عشان تشغّله تاني." else "A setting was turned off. Tap to turn it on again.")
             .setOngoing(true)
             .apply { if (open != null) setContentIntent(open) }
             .build()
@@ -203,7 +214,7 @@ object PolicySync {
             if (conn.responseCode == 200) sp.edit().putStringSet("iconsSent", HashSet(nowSent)).apply()
             else Log.w(TAG, "report: HTTP ${conn.responseCode}")
         } finally {
-            conn.disconnect()
+            done(conn)
         }
     }
 
@@ -265,7 +276,7 @@ object PolicySync {
                 else -> Log.w(TAG, "HTTP ${conn.responseCode}")
             }
         } finally {
-            conn.disconnect()
+            done(conn)
         }
     }
 }

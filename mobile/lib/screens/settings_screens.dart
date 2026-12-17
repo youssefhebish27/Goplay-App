@@ -121,7 +121,7 @@ class SettingsTab extends StatelessWidget {
           _Row(
             icon: 'assets/icons/ic_goldkey.png',
             title: tr('Change Parent PIN', 'غيّر الـ PIN'),
-            sub: tr('Used to leave Child Mode and reset a phone', 'بيتطلب عشان تخرج من وضع الطفل أو تعمل Reset'),
+            sub: tr('Used to leave Child Mode and reset a phone', 'بيتطلب عشان تخرج من وضع الطفل أو تفصل تليفون'),
             onTap: () => _open<void>(context, const ChangePinScreen()),
           ),
         ]),
@@ -141,8 +141,8 @@ class SettingsTab extends StatelessWidget {
           _Row(
             icon: 'assets/icons/ic_language.png',
             title: tr('Language', 'اللغة'),
-            sub: tr('English', 'العربي'),
-            badge: _Badge(tr('Coming soon', 'قريبًا')),
+            sub: tr('English', 'العربية'),
+            onTap: () => pickLanguage(context),
           ),
         ]),
         _Group('', [
@@ -173,6 +173,60 @@ class SettingsTab extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Settings → Language: English or Arabic. The app switches at once (Arabic = right-to-left).
+/// The language sheet (Settings, and My hero on the child's side).
+Future<void> pickLanguage(BuildContext context) async {
+  Widget option(BuildContext ctx, String code, String icon, String title, String sub) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: Lang.code == code ? const Color(0xFFE8F1FD) : const Color(0xFFF4F7FB),
+      borderRadius: BorderRadius.circular(16),
+      child: ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        leading: Image.asset(icon, width: 40, height: 40, cacheWidth: 120),
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w900, color: navy, fontSize: 17),
+        ),
+        subtitle: Text(sub, style: const TextStyle(color: grey)),
+        trailing: Icon(
+          Lang.code == code ? Icons.check_circle : Icons.radio_button_unchecked,
+          color: Lang.code == code ? blue : const Color(0xFFC9D0DA),
+        ),
+        onTap: () => Navigator.of(ctx).pop(code),
+      ),
+    ),
+  );
+  final code = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr('Language', 'اللغة'),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: navy),
+            ),
+            const SizedBox(height: 14),
+            option(ctx, 'en', 'assets/icons/lang_en.png', 'English', 'الإنجليزية'),
+            option(ctx, 'ar', 'assets/icons/lang_ar.png', 'العربية', 'Arabic'),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (code == null || code == Lang.code) return;
+  HapticFeedback.selectionClick();
+  await Lang.set(code);
+  // the account remembers it too (a new phone opens in the same language after log in)
+  unawaited(Api.updateMe(language: code.toUpperCase()).then((_) {}, onError: (_) {}));
 }
 
 /// Settings → Start over: logs out and the app opens like the first time (language, then the intro).
@@ -222,7 +276,7 @@ class _Group extends StatelessWidget {
       children: [
         if (title.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
             child: Text(
               title.toUpperCase(),
               style: const TextStyle(fontSize: 12.5, letterSpacing: 1, fontWeight: FontWeight.w900, color: grey),
@@ -247,18 +301,8 @@ class _Row extends StatelessWidget {
   final String? sub, icon; // icon: one of our sticker pictures (assets/icons), shown instead of the emoji
   final Widget? lead; // e.g. the child's hero
   final VoidCallback? onTap;
-  final Widget? badge;
   final Color? color;
-  const _Row({
-    this.emoji = '',
-    required this.title,
-    this.sub,
-    this.icon,
-    this.lead,
-    this.onTap,
-    this.badge,
-    this.color,
-  });
+  const _Row({this.emoji = '', required this.title, this.sub, this.icon, this.lead, this.onTap, this.color});
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -296,24 +340,9 @@ class _Row extends StatelessWidget {
               ],
             ),
           ),
-          if (badge != null) badge! else if (onTap != null) const Icon(Icons.chevron_right_rounded, color: grey),
+          if (onTap != null) const Icon(Icons.chevron_right_rounded, color: grey),
         ],
       ),
-    ),
-  );
-}
-
-class _Badge extends StatelessWidget {
-  final String text;
-  const _Badge(this.text);
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-    decoration: BoxDecoration(color: const Color(0xFFF1ECFF), borderRadius: BorderRadius.circular(10)),
-    child: Text(
-      text,
-      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF5B45D9)),
     ),
   );
 }
@@ -463,8 +492,8 @@ class _AccountScreenState extends State<AccountScreen> {
             Expanded(
               child: Text(
                 tr(
-                  "Your children's phones call this number with the Call ${me.kidsCallMe ?? 'Mum'} button, even when locked. The email can't be changed.",
-                  'تليفونات أطفالك بتتصل بالرقم ده من زرار كلّم ${me.kidsCallMe ?? 'ماما'}، حتى وهي مقفولة. الإيميل مينفعش يتغيّر.',
+                  "Your children's phones call this number with the Call ${known(me.kidsCallMe ?? 'Mum')} button, even when locked. The email can't be changed.",
+                  'تليفونات أطفالك بتتصل بالرقم ده من زرار كلّم ${known(me.kidsCallMe ?? 'ماما')}، حتى وهي مقفولة. الإيميل مينفعش يتغيّر.',
                 ),
                 style: const TextStyle(fontSize: 13.5, color: navy, height: 1.35, fontWeight: FontWeight.w600),
               ),

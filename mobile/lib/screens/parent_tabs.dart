@@ -255,7 +255,7 @@ class _RewardsTabState extends State<RewardsTab> {
                           Text(r.$3, style: const TextStyle(fontSize: 34)),
                           const Spacer(),
                           Text(
-                            r.$2,
+                            known(r.$2),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(

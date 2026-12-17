@@ -19,13 +19,6 @@ import 'connect_screen.dart';
 import 'limits_screen.dart';
 import 'settings_screens.dart';
 
-/// "2h 10m" / "45m"
-String hm(int min) {
-  final h = min ~/ 60, m = min % 60;
-  if (h == 0) return '${m}m';
-  return m == 0 ? '${h}h' : '${h}h ${m}m';
-}
-
 /// A small sheet with a few choices (Lock now: 30 min / 1 hour / until I unlock; Add time: 15/30/60).
 Future<T?> pickOne<T>(BuildContext context, String title, List<(String, T, String)> options) => showModalBottomSheet<T>(
   context: context,
@@ -79,15 +72,15 @@ Future<T?> pickOne<T>(BuildContext context, String title, List<(String, T, Strin
   ),
 );
 
-/// Lock now → sheet → POST lock. Returns true when it changed something.
-Future<bool> lockFlow(BuildContext context, Child c) async {
+/// Lock now → sheet → POST lock. Returns the new state from the server, or null when nothing changed.
+Future<ScreenTime?> lockFlow(BuildContext context, Child c) async {
   final first = c.name.split(' ').first;
   final minutes = await pickOne<int>(context, tr("Lock $first's phone", 'اقفل تليفون $first'), [
     (tr('For 30 minutes', 'لمدة 30 دقيقة'), 30, '⏱️'),
     (tr('For 1 hour', 'لمدة ساعة'), 60, '⏳'),
     (tr('Until I unlock it', 'لحد ما أفتحه أنا'), -1, '🔒'),
   ]);
-  if (minutes == null || !context.mounted) return false;
+  if (minutes == null || !context.mounted) return null;
   return _run(
     context,
     () => Api.lock(c.id, minutes == -1 ? null : minutes),
@@ -95,19 +88,19 @@ Future<bool> lockFlow(BuildContext context, Child c) async {
   );
 }
 
-Future<bool> unlockFlow(BuildContext context, Child c) {
+Future<ScreenTime?> unlockFlow(BuildContext context, Child c) {
   final first = c.name.split(' ').first;
   return _run(context, () => Api.unlock(c.id), tr("$first's phone is open 🔓", 'تليفون $first اتفتح 🔓'));
 }
 
-Future<bool> addTimeFlow(BuildContext context, Child c) async {
+Future<ScreenTime?> addTimeFlow(BuildContext context, Child c) async {
   final first = c.name.split(' ').first;
   final minutes = await pickOne<int>(context, tr('Add time for $first today', 'زوّد وقت لـ $first النهارده'), [
     (tr('+15 minutes', '+15 دقيقة'), 15, '🌱'),
     (tr('+30 minutes', '+30 دقيقة'), 30, '🌿'),
     (tr('+1 hour', '+ساعة'), 60, '🌳'),
   ]);
-  if (minutes == null || !context.mounted) return false;
+  if (minutes == null || !context.mounted) return null;
   return _run(
     context,
     () => Api.addTime(c.id, minutes),
@@ -115,15 +108,15 @@ Future<bool> addTimeFlow(BuildContext context, Child c) async {
   );
 }
 
-Future<bool> _run(BuildContext context, Future<void> Function() action, String done) async {
+Future<ScreenTime?> _run(BuildContext context, Future<ScreenTime> Function() action, String done) async {
   try {
-    await action();
+    final now = await action();
     HapticFeedback.lightImpact();
     if (context.mounted) toast(context, done, above: 16);
-    return true;
+    return now;
   } on ApiError catch (e) {
     if (context.mounted) toast(context, e.friendly, error: true, above: 16);
-    return false;
+    return null;
   }
 }
 
@@ -132,16 +125,18 @@ Future<bool> _run(BuildContext context, Future<void> Function() action, String d
 class ChildDetailScreen extends StatefulWidget {
   final Child child;
   final String callMe;
-  const ChildDetailScreen(this.child, {super.key, required this.callMe});
+  final ScreenTime? time; // what Home already knows: the page opens filled, then reads again
+  const ChildDetailScreen(this.child, {super.key, required this.callMe, this.time});
 
   @override
   State<ChildDetailScreen> createState() => _ChildDetailScreenState();
 }
 
 class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
-  Device? device;
-  ScreenTime? time;
-  bool loaded = false, childMode = false;
+  late ScreenTime? time = widget.time;
+  late Device? device = time?.device;
+  late bool loaded = time != null;
+  bool childMode = false;
 
   late Child c = widget.child; // read again on each load: the child may pick a new hero on the phone
   String get first => c.name.split(' ').first;
@@ -155,18 +150,14 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
 
   Future<void> _load() async {
     try {
-      final r = await Future.wait([
-        Api.devices(c.id).then((d) => d.firstOrNull),
-        Api.screenTime(c.id),
-        ChildModeStore.uses(c.id),
-        Api.child(c.id).then<Child?>((x) => x).catchError((_) => null),
-      ]);
+      final mode = await ChildModeStore.uses(c.id); // on this phone: no waiting
+      final now = await Api.screenTime(c.id);
       if (!mounted) return;
       setState(() {
-        if (r[3] != null) c = r[3] as Child;
-        device = r[0] as Device?;
-        time = r[1] as ScreenTime;
-        childMode = r[2] as bool;
+        c = now.child ?? c;
+        device = now.device;
+        time = now;
+        childMode = mode;
         loaded = true;
       });
     } on ApiError catch (e) {
@@ -193,7 +184,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
         : switch (t.lockState) {
             'MANUAL' => tr('locked by you', 'إنت قفلته'),
             'TIME_UP' => tr("time's up", 'الوقت خلص'),
-            'SCHEDULE' => t.scheduleName ?? tr('quiet time', 'وقت راحة'),
+            'SCHEDULE' => known(t.scheduleName ?? tr('quiet time', 'وقت راحة')),
             'NO_PHONE' => tr('no phone', 'مفيش تليفون'),
             _ => tr('open', 'مفتوح'),
           };
@@ -307,7 +298,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
                                   ),
                             onTap: () =>
                                 Navigator.of(context)
-                                    .push(fadeRoute<void>(ScreenTimeScreen(c, protectionOk: d?.protectionOk)))
+                                    .push(fadeRoute<void>(ScreenTimeScreen(c, protectionOk: d?.protectionOk, time: t)))
                                     .then((_) => _load()),
                           ),
                         ),
@@ -437,7 +428,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
                                             '${hm(t.schoolDayLimitMin)} school days',
                                             '${hm(t.schoolDayLimitMin)} أيام الدراسة',
                                           ),
-                                    ...t.schedules,
+                                    ...t.schedules.map(known),
                                   ].join(' · '),
                             onTap: () =>
                                 Navigator.of(context).push(fadeRoute<void>(LimitsScreen(c))).then((_) => _load()),
@@ -642,14 +633,15 @@ Future<bool> editLimits(BuildContext context, Child c, ScreenTime t) async {
 class ScreenTimeScreen extends StatefulWidget {
   final Child child;
   final bool? protectionOk;
-  const ScreenTimeScreen(this.child, {super.key, this.protectionOk});
+  final ScreenTime? time; // already known by the page before: shown at once
+  const ScreenTimeScreen(this.child, {super.key, this.protectionOk, this.time});
 
   @override
   State<ScreenTimeScreen> createState() => _ScreenTimeScreenState();
 }
 
 class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
-  ScreenTime? t;
+  late ScreenTime? t = widget.time;
   UsageWeek? week;
   bool busy = false, weekApps = false; // Top apps: today or this week
 
@@ -676,10 +668,15 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
     }
   }
 
-  Future<void> _act(Future<bool> Function() f) async {
+  Future<void> _act(Future<ScreenTime?> Function() f) async {
     setState(() => busy = true);
-    if (await f()) await _load();
-    if (mounted) setState(() => busy = false);
+    final now = await f(); // the answer is the new state: shown at once
+    if (!mounted) return;
+    setState(() {
+      t = now ?? t;
+      busy = false;
+    });
+    if (now != null) await _load();
   }
 
   @override
@@ -909,10 +906,10 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
 
   /// One big button by state: Lock now (purple) · Unlock · Add time.
   Widget _mainButton(ScreenTime t) {
-    final (label, color, Future<bool> Function() f) = switch (t.lockState) {
+    final (label, color, Future<ScreenTime?> Function() f) = switch (t.lockState) {
       'MANUAL' => (tr('🔓 Unlock $first\'s phone', '🔓 افتح تليفون $first'), green, () => unlockFlow(context, c)),
       'TIME_UP' => (tr('+ Add time for $first', '+ زوّد وقت لـ $first'), blue, () => addTimeFlow(context, c)),
-      'NO_PHONE' => (tr("Connect $first's phone first", 'اربط تليفون $first الأول'), grey, () async => false),
+      'NO_PHONE' => (tr("Connect $first's phone first", 'اربط تليفون $first الأول'), grey, () async => null),
       _ => (tr("🔒 Lock $first's phone now", '🔒 اقفل تليفون $first دلوقتي'), purple, () => lockFlow(context, c)),
     };
     return SizedBox(

@@ -1,5 +1,6 @@
 // Renders the new child screens and the parent Settings at many screen sizes (phone → tablet,
 // portrait and landscape), fails on any overflow, and saves a picture of each (build/screen_shots/*.png).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -8,6 +9,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goplay_test/api.dart';
+import 'package:goplay_test/lang.dart';
+import 'package:goplay_test/screens/home_screen.dart';
+import 'package:goplay_test/screens/child_detail_screen.dart';
 import 'package:goplay_test/screens/child_hub_screen.dart';
 import 'package:goplay_test/screens/add_child_screen.dart';
 import 'package:goplay_test/screens/connect_screen.dart';
@@ -26,6 +30,7 @@ import 'package:goplay_test/screens/my_hero_screen.dart';
 import 'package:goplay_test/screens/protect_screen.dart';
 import 'package:goplay_test/screens/settings_screens.dart';
 import 'package:goplay_test/screens/terms_screen.dart';
+import 'package:goplay_test/setup.dart';
 import 'package:goplay_test/theme.dart';
 import 'package:goplay_test/widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +45,11 @@ Future<void> _fonts() async {
     if (file.existsSync()) f.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
   }
   await f.load();
+  final ar = FontLoader(arabicFont);
+  for (final w in ['400', '600', '700', '800']) {
+    ar.addFont(Future.value(ByteData.sublistView(File('assets/fonts/BalooBhaijaan2-$w.ttf').readAsBytesSync())));
+  }
+  await ar.load();
 }
 
 void main() {
@@ -75,7 +85,39 @@ void main() {
     'readAt': read ? DateTime.now().toUtc().toIso8601String() : null,
   });
   final ali = Child('c1', 'Ali', 'AGE_6_8', 'k3_boy_red', const ['drawing']);
+  // one child on the phone now, one locked by the parent, one with no phone
+  ScreenTime time(String state, {bool phone = true, bool away = false}) => ScreenTime.fromJson({
+    'lockState': state,
+    'inUse': state == 'OPEN' && !away,
+    'delivered': true,
+    'today': {'usedMin': 64, 'limitMin': 180, 'earnedMin': 0, 'bonusMin': 15, 'allowedMin': 195},
+    'rules': {'schoolDayLimitMin': 180, 'weekendLimitMin': 240},
+    'schedules': [
+      {'name': 'Bedtime'},
+      {'name': 'School'},
+    ],
+    'device': phone
+        ? {
+            'id': 'd1',
+            'model': 'samsung SM-T585',
+            'androidVersion': '8.1.0',
+            'protectionOk': true,
+            'lastSeenAt': DateTime.now().subtract(Duration(minutes: away ? 42 : 0)).toUtc().toIso8601String(),
+          }
+        : null,
+  });
   final screens = <String, Widget Function()>{
+    'home': () {
+      HomeData.ready = HomeData(me, [
+        (ali, time('OPEN'), false),
+        (Child('c2', 'Mona', 'AGE_6_8', 'k4_girl_pink', const []), time('MANUAL'), false),
+        (Child('c3', 'Teto', 'AGE_6_8', null, const []), time('NO_PHONE', phone: false), false),
+        (Child('c4', 'Ali Youssef', 'AGE_6_8', 'k1_boy_yellow', const []), time('OPEN', away: true), false),
+      ], 3);
+      return const HomeScreen(key: ValueKey('home'));
+    },
+    'child_detail': () => ChildDetailScreen(ali, callMe: 'Dad', time: time('OPEN')),
+    'screen_time': () => ScreenTimeScreen(ali, protectionOk: true, time: time('OPEN')),
     // every screen a parent or a child meets, first time and every day
     'language': () => const LanguageScreen(),
     'welcome': () => const WelcomeScreen(),
@@ -95,7 +137,10 @@ void main() {
     'hero_pick': () => HeroPickScreen(childName: 'Ali', save: (_) async {}, next: (_) => const SizedBox()),
     'rules': () => const RulesScreen(),
     'limits': () => LimitsScreen(ali),
-    'connect': () => ConnectScreen(ali),
+    'connect': () {
+      Setup.reset(); // the code asked by the Reward Shop test belongs to that test
+      return ConnectScreen(ali);
+    },
     'reward_edit': () => const RewardEditScreen(),
     'reward_shop': () => RewardShopScreen(ali),
     'change_password': () => const ChangePasswordScreen(),
@@ -190,46 +235,109 @@ void main() {
     await HeroFace.loadPoses();
   });
 
-  for (final sc in screens.entries) {
-    for (final sz in sizes.entries) {
-      testWidgets('${sc.key} ${sz.key}', (t) async {
-        _allOn = sc.key.startsWith('child_');
-        t.view.physicalSize = sz.value * 2;
-        t.view.devicePixelRatio = 2;
-        addTearDown(t.view.reset);
-        final key = GlobalKey();
-        await t.runAsync(() async {
-          await t.pumpWidget(
-            RepaintBoundary(
-              key: key,
-              child: MaterialApp(theme: theme, home: sc.value()),
-            ),
-          );
-          for (final e in find.byType(Image).evaluate()) {
-            await precacheImage((e.widget as Image).image, e);
+  for (final lang in ['en', 'ar']) {
+    for (final sc in screens.entries) {
+      for (final sz in sizes.entries) {
+        testWidgets('${sc.key} ${sz.key} $lang', (t) async {
+          Lang.notifier.value = lang;
+          _allOn = sc.key.startsWith('child_');
+          addTearDown(() => Lang.notifier.value = 'en');
+          t.view.physicalSize = sz.value * 2;
+          t.view.devicePixelRatio = 2;
+          addTearDown(t.view.reset);
+          final key = GlobalKey();
+          await t.runAsync(() async {
+            await t.pumpWidget(
+              RepaintBoundary(
+                key: key,
+                child: MaterialApp(
+                  theme: theme,
+                  builder: (_, child) => Directionality(
+                    textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+                    child: child!,
+                  ),
+                  home: sc.value(),
+                ),
+              ),
+            );
+            for (final e in find.byType(Image).evaluate()) {
+              await precacheImage((e.widget as Image).image, e);
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 700)); // PopIn waits on real timers here
+          });
+          for (var i = 0; i < 12; i++) {
+            await t.pump(const Duration(milliseconds: 100));
           }
-          await Future<void>.delayed(const Duration(milliseconds: 700)); // PopIn waits on real timers here
-        });
-        for (var i = 0; i < 12; i++) {
+          await t.runAsync(() async {
+            for (final e in find.byType(Image).evaluate()) {
+              await precacheImage((e.widget as Image).image, e); // pictures that popped in just now
+            }
+          });
           await t.pump(const Duration(milliseconds: 100));
-        }
-        await t.runAsync(() async {
-          for (final e in find.byType(Image).evaluate()) {
-            await precacheImage((e.widget as Image).image, e); // pictures that popped in just now
-          }
+          expect(t.takeException(), isNull);
+          await t.runAsync(() async {
+            final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+            final img = await b.toImage(pixelRatio: 1);
+            final png = await img.toByteData(format: ui.ImageByteFormat.png);
+            final f = File('build/screen_shots/${lang}_${sc.key}_${sz.key}.png')..createSync(recursive: true);
+            f.writeAsBytesSync(png!.buffer.asUint8List());
+          });
+          await t.pumpWidget(const SizedBox());
+          await t.pump(const Duration(seconds: 12)); // let the timers finish
         });
-        await t.pump(const Duration(milliseconds: 100));
-        expect(t.takeException(), isNull);
-        await t.runAsync(() async {
-          final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-          final img = await b.toImage(pixelRatio: 1);
-          final png = await img.toByteData(format: ui.ImageByteFormat.png);
-          final f = File('build/screen_shots/${sc.key}_${sz.key}.png')..createSync(recursive: true);
-          f.writeAsBytesSync(png!.buffer.asUint8List());
-        });
-        await t.pumpWidget(const SizedBox());
-        await t.pump(const Duration(seconds: 12)); // let the timers finish
-      });
+      }
     }
+  }
+
+  // Switching the language: one frame later nothing on the screen is still in English (and nothing is untranslated).
+  // names typed by people, brands, and an error that was already on the screen in the old language
+  const same = {
+    'GoPlay',
+    'Google',
+    'PIN',
+    'Ali',
+    'Youssef',
+    'Mona',
+    'YouTube',
+    'Teto',
+    'Redmi',
+    'Samsung',
+    'SM',
+    'Android',
+    'English',
+    'Arabic',
+    'QR',
+    'Wi',
+    'Fi',
+  };
+  final word = RegExp('[A-Za-z]{2,}');
+  for (final sc in screens.entries) {
+    testWidgets('${sc.key} flips to Arabic in one frame', (t) async {
+      Lang.notifier.value = 'en';
+      _allOn = sc.key.startsWith('child_');
+      addTearDown(() => Lang.notifier.value = 'en');
+      t.view.physicalSize = const Size(800, 2600) * 2;
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      await t.runAsync(() async {
+        await t.pumpWidget(MaterialApp(theme: theme, home: sc.value()));
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+      });
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      unawaited(Lang.set('ar'));
+      await t.pump(); // one frame, no time passes
+      final left = <String>{};
+      for (final e in find.byType(RichText, skipOffstage: false).evaluate()) {
+        final text = (e.widget as RichText).text.toPlainText();
+        if (text.contains('@') || text.contains('://') || text.startsWith('Something went wrong')) continue;
+        if (word.allMatches(text).any((m) => !same.contains(m[0]))) left.add(text);
+      }
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 12));
+      t.takeException();
+      expect(left, isEmpty);
+    });
   }
 }

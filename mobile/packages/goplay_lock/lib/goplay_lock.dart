@@ -25,6 +25,10 @@ class GoplayLock {
   /// Fetches the policy from the server now (after a POLICY_CHANGED push).
   static Future<void> syncNow() => _m.invokeMethod('syncNow');
 
+  /// The app's language ('en' / 'ar'), kept by the lock module for the lock screen and the time warnings.
+  static Future<void> setLanguage(String code) => _m.invokeMethod('setLanguage', {'code': code});
+  static Future<String> language() async => await _m.invokeMethod<String>('language') ?? 'en';
+
   /// {state: OPEN|TIME_UP|SCHEDULE|MANUAL, minutesLeft, until, name, usedMin, childName, ...}
   static Future<Map<String, dynamic>> state() async =>
       Map<String, dynamic>.from(await _m.invokeMethod('getState'));

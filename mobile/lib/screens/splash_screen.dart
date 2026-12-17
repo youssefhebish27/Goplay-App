@@ -58,8 +58,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   }
 
   Future<void> _start() async {
-    Lang.notifier.value = 'en'; // Arabic is paused for now
+    await Lang.load(); // the saved language (or the phone's own, the first time)
     Setup.reset();
+    // the first time the logo plays slowly; after that it's a short hello
+    if (await Store.get('onboarded') == '1') anim.duration = const Duration(milliseconds: 2000);
     final next = _decide(); // the phone and the server are asked while the logo plays, not after it
     await _loadPictures(); // all decoded first, so the animation starts smooth
     await anim.forward();
@@ -80,7 +82,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       await Api.loadToken();
       if (Api.token != null) {
         try {
-          final me = await Api.me();
+          final home = await Api.home(); // the account and the whole Home screen in one request
+          HomeData.ready = home;
+          final me = home.me;
           Setup.reset();
           final kid = await ChildModeKid.saved(); // the app was closed in Child Mode: back to Child Mode
           if (kid != null) return () async => goTo(context, childModeStart(kid));
@@ -91,6 +95,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           // no server right now: start from the beginning
         }
       }
+      Api.warmUp(); // not logged in: the connection is open before the first form
       final seen = await Store.get('onboarded') == '1';
       return () async => goTo(context, seen ? const WelcomeScreen() : const LanguageScreen());
     }
@@ -150,7 +155,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 alignment: Alignment.bottomCenter,
                 child: Padding(
                   padding: EdgeInsets.only(bottom: 20),
-                  child: Text('v1.0 · test', style: TextStyle(fontSize: 12, color: grey)),
+                  child: Text('v1.0', style: TextStyle(fontSize: 12, color: grey)),
                 ),
               ),
             ],
@@ -184,7 +189,10 @@ class _Tagline extends StatelessWidget {
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 6,
-      children: [_half('Pause the Screen.', a, -60), _half('Start the Adventure.', b, 60)],
+      children: [
+        _half(tr('Pause the Screen.', 'وقّف الشاشة.'), a, -60),
+        _half(tr('Start the Adventure.', 'وابدأ المغامرة.'), b, 60),
+      ],
     );
   }
 }

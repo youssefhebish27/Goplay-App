@@ -79,7 +79,9 @@ class _LimitsScreenState extends State<LimitsScreen> with LiveReload {
       if (mounted) {
         toast(
           context,
-          on ? tr('${s.name} is on ✓', '${s.name} اتشغّل ✓') : tr('${s.name} is off', '${s.name} اتقفل'),
+          on
+              ? tr('${known(s.name)} is on ✓', '${known(s.name)} اتشغّل ✓')
+              : tr('${known(s.name)} is off', '${known(s.name)} اتقفل'),
           above: 16,
         );
       }
@@ -195,7 +197,7 @@ class _LimitsScreenState extends State<LimitsScreen> with LiveReload {
                                     padding: const EdgeInsets.only(bottom: 10),
                                     child: _Card(
                                       emoji: s.icon,
-                                      title: s.name,
+                                      title: known(s.name),
                                       sub: '${s.start}–${s.end} · ${daysText(s.days)}',
                                       dim: !s.enabled,
                                       trailing: Switch(value: s.enabled, onChanged: (v) => _toggle(s, v)),
@@ -312,7 +314,7 @@ class _ScheduleEditor extends StatefulWidget {
 
 class _ScheduleEditorState extends State<_ScheduleEditor> {
   static const icons = ['🌙', '🎒', '📚', '🍽️', '🕌', '⚽', '🎨', '⏰'];
-  late final name = TextEditingController(text: widget.s.name);
+  late final name = TextEditingController(text: known(widget.s.name));
   late String icon = widget.s.icon, start = widget.s.start, end = widget.s.end;
   late final days = {...widget.s.days};
   String? error;
@@ -380,7 +382,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
     try {
       await Api.deleteSchedule(widget.child.id, widget.s.id!);
       if (mounted) {
-        toast(context, tr('${widget.s.name} removed', '${widget.s.name} اتشال'), above: 16);
+        toast(context, tr('${known(widget.s.name)} removed', '${known(widget.s.name)} اتشال'), above: 16);
         Navigator.of(context).pop(true);
       }
     } on ApiError catch (e) {
@@ -424,7 +426,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
           child: Column(
             children: [
               TopBar(
-                isNew ? tr('New schedule', 'ميعاد جديد') : widget.s.name,
+                isNew ? tr('New schedule', 'ميعاد جديد') : known(widget.s.name),
                 onBack: () => Navigator.of(context).pop(),
               ),
               Expanded(

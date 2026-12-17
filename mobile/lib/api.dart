@@ -1,8 +1,11 @@
 // Talks to the real goplay-backend.
 // Build with: --dart-define=API_URL=http://<laptop IP>:5000/api/v1
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart' show AppLifecycleListener;
 
 import 'guard.dart';
 import 'lang.dart';
@@ -30,7 +33,48 @@ class ApiError implements Exception {
       'مش قادرين نوصل لسيرفر GoPlay. اتأكد من الواي فاي وإن السيرفر شغال.',
     ),
     'SERVER_ERROR' => tr('Something went wrong. Try again.', 'حصلت مشكلة. جرّب تاني.'),
-    _ => message,
+    _ when Lang.ar => _arabic[code] ?? 'حصلت مشكلة. جرّب تاني.',
+    _ => message, // the server writes it in English
+  };
+
+  /// The server's error codes in Arabic (the server only speaks English).
+  static const _arabic = {
+    'BAD_DATE': 'ينفع النهارده أو امبارح بس.',
+    'CATEGORY_NOT_FOUND': 'الاهتمام ده مش موجود.',
+    'CHILD_NOT_FOUND': 'الطفل ده مش موجود.',
+    'CODE_EXPIRED': 'الكود ده خلص وقته. اطلب واحد جديد.',
+    'CODE_INVALID': 'الكود ده مش صح.',
+    'DEVICE_ALREADY_PAIRED': 'الطفل ده عنده تليفون متوصل بالفعل.',
+    'DEVICE_NOT_FOUND': 'التليفون ده مش موجود.',
+    'DEVICE_REVOKED': 'التليفون ده اتفصل.',
+    'EMAIL_NOT_FOUND': 'مفيش حساب GoPlay بالإيميل ده.',
+    'FORBIDDEN': 'مش مسموحلك تعمل ده.',
+    'GOOGLE_MISMATCH': 'استخدم حساب جوجل اللي بتدخل بيه GoPlay.',
+    'GOOGLE_NOT_SET': 'الدخول بجوجل لسه مش متجهز على السيرفر.',
+    'GOOGLE_TOKEN_INVALID': 'الدخول بجوجل مانفعش. جرّب تاني.',
+    'GOOGLE_UNREACHABLE': 'مش قادرين نوصل لجوجل. جرّب تاني.',
+    'HAS_PASSWORD': 'الحساب ده عنده كلمة سر بالفعل. غيّرها بدل ما تعمل جديدة.',
+    'NOT_LOCKED': 'التليفون مش مقفول.',
+    'NO_DEVICE': 'لسه مفيش تليفون متوصل.',
+    'NO_PASSWORD': 'الحساب ده بيدخل بجوجل، ومالوش كلمة سر.',
+    'PARENT_NOT_FOUND': 'الحساب ده مش موجود.',
+    'PHONE_EXISTS': 'رقم التليفون ده مستخدم في حساب تاني.',
+    'PIN_EXISTS': 'عندك PIN بالفعل.',
+    'PIN_LOCKED': 'الـ PIN اتكتب غلط كذا مرة. استنى دقيقة.',
+    'PIN_NOT_SET': 'اعمل PIN الأهل الأول.',
+    'PIN_WRONG': 'الـ PIN غلط.',
+    'RESET_LINK_INVALID': 'اللينك ده خلص وقته. اطلب واحد جديد.',
+    'RESET_LINK_USED': 'اللينك ده اتستخدم قبل كده. ادخل بكلمة السر الجديدة.',
+    'SCHEDULE_NOT_FOUND': 'الميعاد ده مش موجود.',
+    'TOKEN_REVOKED': 'كلمة السر اتغيّرت. ادخل تاني.',
+    'TOO_MANY_SCHEDULES': 'وصلت لأكتر عدد من المواعيد.',
+    'UNAUTHORIZED': 'لازم تدخل تاني.',
+    'VALIDATION_ERROR': 'في بيانات مش مظبوطة. راجعها وجرّب تاني.',
+    'WEAK_PIN': 'اختار PIN أصعب شوية.',
+    'WRONG_PASSWORD': 'كلمة السر غلط.',
+    'WRONG_PIN': 'الـ PIN الحالي غلط.',
+    'TOO_MANY_REQUESTS': 'طلبات كتير. جرّب تاني بعد شوية.',
+    'AUTH_RATE_LIMIT': 'محاولات دخول كتير. جرّب تاني بعد دقيقة.',
   };
 
   @override
@@ -61,7 +105,7 @@ class ChildLink {
       deviceId: d['deviceId'] as String,
       childName: child['name'] as String,
       character: child['character'] as String?,
-      kidsCallMe: parent?['kidsCallMe'] as String? ?? 'Mum',
+      kidsCallMe: parent?['kidsCallMe'] as String? ?? tr('Mum', 'ماما'),
       todayLimitMin: policy?['todayLimitMin'] as int? ?? 180,
     );
   }
@@ -158,8 +202,12 @@ class ScreenTime {
   final int schoolDayLimitMin, weekendLimitMin;
   final List<String> schedules; // names, e.g. Bedtime
   final bool inUse; // the child is on the phone right now: the time counts down live
+  final Child? child; // the same answer also brings the child and the phone, so one request fills a whole page
+  final Device? device;
   ScreenTime.fromJson(Map<String, dynamic> j)
     : lockState = j['lockState'] as String,
+      child = j['child'] == null ? null : Child.fromJson((j['child'] as Map).cast()),
+      device = j['device'] == null ? null : Device.fromJson((j['device'] as Map).cast()),
       inUse = j['inUse'] == true,
       limitMin = (j['today'] as Map)['limitMin'] as int? ?? 0,
       extraMin = ((j['today'] as Map)['earnedMin'] as int? ?? 0) + ((j['today'] as Map)['bonusMin'] as int? ?? 0),
@@ -173,6 +221,17 @@ class ScreenTime {
       allowedMin = (j['today'] as Map)['allowedMin'] as int;
 
   int get leftMin => (allowedMin - usedMin).clamp(0, allowedMin);
+}
+
+/// GET /home: everything on the parent's Home screen, in one answer.
+class HomeData {
+  final Me me;
+  final List<(Child child, ScreenTime time, bool childMode)> kids; // childMode: the child uses this phone (P-12)
+  final int unread;
+  HomeData(this.me, this.kids, this.unread);
+
+  /// Read while the logo plays; Home takes it, so it opens already filled.
+  static HomeData? ready;
 }
 
 /// One app in "Top apps": its name, minutes and icon (PNG bytes, or null → a letter).
@@ -314,29 +373,48 @@ class Api {
   static Future<void> logout() async {
     Live.stop(); // no more live updates for this account
     token = null;
+    HomeData.ready = null;
     await Store.remove('token');
   }
 
   // ---- Account (P-02) ----
 
-  /// POST /auth/register, then POST /auth/login (register gives no token), then save the token.
-  static Future<void> register(String name, String email, String password) async {
-    await _call('POST', '/auth/register', {'name': name, 'email': email, 'password': password});
-    await login(email, password);
+  /// POST /auth/register: the whole account (phone and language too) in one request; the answer logs the parent in.
+  static Future<void> register(
+    String name,
+    String email,
+    String password, {
+    required String phone,
+    required String language,
+  }) async => _signIn(
+    await _call('POST', '/auth/register', {
+      'name': name,
+      'email': email,
+      'password': password,
+      'phone': phone,
+      'language': language,
+    }),
+  );
+
+  /// The answer has the token and the account ([Me]), so the next screen opens without asking again.
+  static Future<Me> login(String email, String password) async {
+    final res = await _call('POST', '/auth/login', {'email': email, 'password': password});
+    await _signIn(res);
+    return Me.fromJson(res['data']['me'] as Map<String, dynamic>);
   }
 
-  static Future<void> login(String email, String password) async {
-    final res = await _call('POST', '/auth/login', {'email': email, 'password': password});
+  static Future<void> _signIn(Map<String, dynamic> res) async {
     token = res['data']['token'] as String;
+    HomeData.ready = null;
     await Store.set('token', token!);
   }
 
   /// POST /auth/google-auth — the ID token from Google's account picker; the server checks it with Google.
   /// First time: the account is made from the Google name and email.
-  static Future<void> google(String idToken) async {
+  static Future<Me> google(String idToken) async {
     final res = await _call('POST', '/auth/google-auth', {'idToken': idToken});
-    token = res['data']['token'] as String;
-    await Store.set('token', token!);
+    await _signIn(res);
+    return Me.fromJson(res['data']['me'] as Map<String, dynamic>);
   }
 
   // ---- Forgot password (P-03 → P-05) ----
@@ -456,6 +534,13 @@ class Api {
 
   static Future<void> deleteReward(String id) => _call('DELETE', '/rewards/$id');
 
+  /// PUT /rewards — the whole shop in one request: [save] (with an id = change it, without = new) and the ids to
+  /// [remove]. Returns the ids, in the order of [save].
+  static Future<List<String>> saveRewards(List<Map<String, dynamic>> save, List<String> remove) async => [
+    for (final id in (await _call('PUT', '/rewards', {'save': save, 'remove': remove}))['data']['ids'] as List)
+      id as String,
+  ];
+
   // ---- Schedules (P-17): Bedtime, School… ----
 
   static Future<List<Schedule>> schedules(String childId) async => [
@@ -477,14 +562,28 @@ class Api {
   static Future<UsageWeek> usageWeek(String childId) async =>
       UsageWeek.fromJson((await _call('GET', '/children/$childId/usage'))['data'] as Map<String, dynamic>);
 
+  /// GET /home: the account, every child with his time and phone, and the bell's number, in one request.
+  static Future<HomeData> home() async {
+    final d = (await _call('GET', '/home'))['data'] as Map<String, dynamic>;
+    final kids = (d['children'] as List).cast<Map<String, dynamic>>();
+    final modes = await Future.wait([for (final k in kids) ChildModeStore.uses(k['id'] as String)]);
+    return HomeData(Me.fromJson(d['me'] as Map<String, dynamic>), [
+      for (final (i, k) in kids.indexed)
+        (Child.fromJson(k), ScreenTime.fromJson(k['screenTime'] as Map<String, dynamic>), modes[i]),
+    ], d['unread'] as int);
+  }
+
   static Future<ScreenTime> screenTime(String childId) async =>
       ScreenTime.fromJson((await _call('GET', '/children/$childId/screen-time'))['data'] as Map<String, dynamic>);
 
-  /// minutes: 30, 60 or null = until the parent unlocks
-  static Future<void> lock(String childId, int? minutes) =>
-      _call('POST', '/children/$childId/lock', {'minutes': minutes});
+  /// minutes: 30, 60 or null = until the parent unlocks. Lock, unlock and add time answer the new state.
+  static Future<ScreenTime> lock(String childId, int? minutes) async => ScreenTime.fromJson(
+    (await _call('POST', '/children/$childId/lock', {'minutes': minutes}))['data']['screenTime']
+        as Map<String, dynamic>,
+  );
 
-  static Future<void> unlock(String childId) => _call('DELETE', '/children/$childId/lock');
+  static Future<ScreenTime> unlock(String childId) async =>
+      ScreenTime.fromJson((await _call('DELETE', '/children/$childId/lock'))['data'] as Map<String, dynamic>);
 
   /// 15, 30 or 60 more minutes for today
   static Future<ScreenTime> addTime(String childId, int minutes) async => ScreenTime.fromJson(
@@ -526,7 +625,40 @@ class Api {
       Device.fromJson(d as Map<String, dynamic>),
   ];
 
-  static final _client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  // ---- The connection ----
+  // Opening a secure connection costs more than the request itself (3 trips to the server before the first byte),
+  // so one is opened early ([warmUp]) and kept for the next requests.
+
+  static HttpClient _client = _newClient();
+  static HttpClient _newClient() => HttpClient()
+    ..connectionTimeout = const Duration(seconds: 8)
+    ..idleTimeout = const Duration(seconds: 60);
+
+  static DateTime _lastUse = DateTime(2000);
+
+  /// Opens the connection (and wakes the server and its database) before the button is pressed: called when a
+  /// screen that will need the server opens, and while its form is being filled. Does nothing if one is still warm.
+  static void warmUp() {
+    if (!Server.online || DateTime.now().difference(_lastUse) < const Duration(seconds: 45)) return;
+    _lastUse = DateTime.now();
+    unawaited(_call('GET', '/health').then((_) {}, onError: (_) {}));
+  }
+
+  static AppLifecycleListener? _life;
+  static DateTime? _leftAt;
+
+  /// Back from the background: the network may have changed and the old connection may be dead without a word,
+  /// so start a new one at once.
+  static void watchResume() => _life ??= AppLifecycleListener(
+    onHide: () => _leftAt = DateTime.now(),
+    onShow: () {
+      if (_leftAt == null || DateTime.now().difference(_leftAt!) < const Duration(seconds: 20)) return;
+      _client.close(); // requests still running finish; the idle connections close
+      _client = _newClient();
+      _lastUse = DateTime(2000);
+      warmUp();
+    },
+  );
 
   // ---- Child phone (C-01): join the parent with the 6-digit code ----
 
@@ -578,30 +710,48 @@ class Api {
     Map<String, dynamic>? body,
     String? bearer,
   ]) async {
+    _lastUse = DateTime.now();
     try {
-      final req = await _client.openUrl(method, Uri.parse('$apiUrl$path'));
-      final auth = bearer ?? token; // the child phone sends its device token instead
-      if (auth != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $auth');
-      if (body != null) {
-        req.headers.contentType = ContentType.json;
-        req.write(jsonEncode(body));
-      }
-      // online: the free server sleeps after 15 idle minutes and takes about 50 s to wake up
-      final res = await req.close().timeout(Duration(seconds: Server.online ? 70 : 15));
-      final text = await res.transform(utf8.decoder).join();
-      final json = text.isEmpty ? <String, dynamic>{} : jsonDecode(text) as Map<String, dynamic>;
-      if (res.statusCode >= 200 && res.statusCode < 300) return json;
-      final err = json['error'] as Map<String, dynamic>?;
-      throw ApiError(
-        res.statusCode,
-        err?['code'] as String? ?? 'HTTP_${res.statusCode}',
-        err?['message'] as String? ?? json['message'] as String? ?? 'Something went wrong',
-        err?['details'] is Map<String, dynamic> ? err!['details'] as Map<String, dynamic> : const {},
-      );
+      return await _send(method, path, body, bearer);
     } on ApiError {
       rethrow;
-    } catch (_) {
-      throw ApiError(0, 'NETWORK', 'No connection');
+    } catch (e) {
+      // the server closed a kept connection at the same moment: a GET changes nothing, so ask once more
+      if (method == 'GET' && e is HttpException) {
+        try {
+          return await _send(method, path, body, bearer);
+        } on ApiError {
+          rethrow;
+        } catch (_) {}
+      }
+      throw ApiError(0, 'NETWORK', tr('No connection', 'مفيش اتصال'));
     }
+  }
+
+  static Future<Map<String, dynamic>> _send(
+    String method,
+    String path,
+    Map<String, dynamic>? body,
+    String? bearer,
+  ) async {
+    final req = await _client.openUrl(method, Uri.parse('$apiUrl$path'));
+    final auth = bearer ?? token; // the child phone sends its device token instead
+    if (auth != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $auth');
+    if (body != null) {
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode(body));
+    }
+    // online: the free server sleeps after 15 idle minutes and takes about 50 s to wake up
+    final res = await req.close().timeout(Duration(seconds: Server.online ? 70 : 15));
+    final text = await res.transform(utf8.decoder).join();
+    final json = text.isEmpty ? <String, dynamic>{} : jsonDecode(text) as Map<String, dynamic>;
+    if (res.statusCode >= 200 && res.statusCode < 300) return json;
+    final err = json['error'] as Map<String, dynamic>?;
+    throw ApiError(
+      res.statusCode,
+      err?['code'] as String? ?? 'HTTP_${res.statusCode}',
+      err?['message'] as String? ?? json['message'] as String? ?? tr('Something went wrong', 'حصلت مشكلة'),
+      err?['details'] is Map<String, dynamic> ? err!['details'] as Map<String, dynamic> : const {},
+    );
   }
 }

@@ -261,7 +261,7 @@ erDiagram
 - [ ] Missions with a live photo and a secret item
 - [ ] YOLO photo check and parent review
 - [ ] Points and buying rewards
-- [ ] Full Arabic interface
+- [x] Full Arabic interface
 
 ---
 

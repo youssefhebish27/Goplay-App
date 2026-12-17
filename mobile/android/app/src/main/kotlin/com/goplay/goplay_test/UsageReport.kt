@@ -111,7 +111,7 @@ object UsageReport {
 
     /** The app's name as the phone shows it ("Home screen" for the launcher). */
     fun appName(ctx: Context, pkg: String): String = names.getOrPut(pkg) {
-        if (pkg == Apps.home(ctx)) return@getOrPut "Home screen"
+        if (pkg == Apps.home(ctx)) return@getOrPut if (com.goplay.lock.Prefs.get(ctx).ar()) "الشاشة الرئيسية" else "Home screen"
         val pm = ctx.packageManager
         runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg).take(100)
     }

@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'child_hub_screen.dart';
 import 'child_screens.dart';
+import '../lang.dart';
 
 // Copied from the child pairing module (goplay-pairing/lib/protect_screen.dart) and joined to this app.
 /// C-02 "Protect this phone": the permissions the lock module needs (4 required + 2 recommended).
@@ -44,84 +45,110 @@ class Perm {
 
 const _app = 'GoPlay';
 
-const perms = [
+/// Built each time (not const): the texts follow the language.
+List<Perm> get perms => [
   Perm(
     'accessibility',
     '🛡️',
-    'Lock instantly',
-    'Accessibility',
+    tr('Lock instantly', 'القفل الفوري'),
+    tr('Accessibility', 'إمكانية الوصول'),
     Color(0xFFE6F0FF),
     required: true,
-    sheetTitle: 'Turn on "Lock instantly"',
-    androidName: 'Android calls it Accessibility',
+    sheetTitle: tr('Turn on "Lock instantly"', 'شغّل "القفل الفوري"'),
+    androidName: tr('Android calls it Accessibility', 'أندرويد بيسميها: إمكانية الوصول'),
     steps: [
-      'Tap Open settings, then Installed services (or Installed apps).',
-      'Tap GoPlay protection ($_app) and switch it On.',
-      'Tap Allow, then come back here.',
+      tr(
+        'Tap Open settings, then Installed services (or Installed apps).',
+        'دوس افتح الإعدادات، وبعدين الخدمات المثبتة (أو التطبيقات المثبتة).',
+      ),
+      tr('Tap $_app protection and switch it On.', 'دوس على $_app protection وشغّله.'),
+      tr('Tap Allow, then come back here.', 'دوس سماح، وارجع هنا.'),
     ],
   ),
   Perm(
     'usage',
     '📊',
-    'Count screen time',
-    'Usage access',
+    tr('Count screen time', 'عدّ وقت الشاشة'),
+    tr('Usage access', 'الوصول لبيانات الاستخدام'),
     Color(0xFFFFEEE6),
     required: true,
-    sheetTitle: 'Turn on "Count screen time"',
-    androidName: 'Android calls it Usage access',
-    steps: ['Tap Open settings.', 'Find $_app in the list and tap it.', 'Switch it On, then come back here.'],
+    sheetTitle: tr('Turn on "Count screen time"', 'شغّل "عدّ وقت الشاشة"'),
+    androidName: tr('Android calls it Usage access', 'أندرويد بيسميها: الوصول لبيانات الاستخدام'),
+    steps: [
+      tr('Tap Open settings.', 'دوس افتح الإعدادات.'),
+      tr('Find $_app in the list and tap it.', 'دوّر على $_app في القايمة ودوس عليه.'),
+      tr('Switch it On, then come back here.', 'شغّله، وارجع هنا.'),
+    ],
   ),
   Perm(
     'overlay',
     '📱',
-    'Show the lock screen',
-    'Display over other apps',
+    tr('Show the lock screen', 'إظهار شاشة القفل'),
+    tr('Display over other apps', 'الظهور فوق التطبيقات التانية'),
     Color(0xFFE9F7FF),
     required: true,
-    sheetTitle: 'Turn on "Show the lock screen"',
-    androidName: 'Android calls it Display over other apps',
+    sheetTitle: tr('Turn on "Show the lock screen"', 'شغّل "إظهار شاشة القفل"'),
+    androidName: tr('Android calls it Display over other apps', 'أندرويد بيسميها: الظهور فوق التطبيقات الأخرى'),
     steps: [
-      'Tap Open settings.',
-      'Switch "Allow permission" (or "Allow display over other apps") On.',
-      'Come back here.',
+      tr('Tap Open settings.', 'دوس افتح الإعدادات.'),
+      tr(
+        'Switch "Allow permission" (or "Allow display over other apps") On.',
+        'شغّل "السماح بالإذن" (أو "السماح بالظهور فوق التطبيقات الأخرى").',
+      ),
+      tr('Come back here.', 'ارجع هنا.'),
     ],
   ),
   Perm(
     'battery',
     '🔋',
-    'Keep GoPlay running',
-    'Battery: no limits',
+    tr('Keep GoPlay running', 'خلّي GoPlay شغال'),
+    tr('Battery: no limits', 'البطارية: من غير قيود'),
     Color(0xFFEAF8EA),
     required: true,
-    sheetTitle: 'Turn on "Keep GoPlay running"',
-    androidName: 'Android calls it Battery optimisation',
-    steps: ['Tap Open settings.', 'Android asks "Let the app always run in background?"', 'Tap Allow — that\'s all.'],
+    sheetTitle: tr('Turn on "Keep GoPlay running"', 'شغّل "خلّي GoPlay شغال"'),
+    androidName: tr('Android calls it Battery optimisation', 'أندرويد بيسميها: تحسين البطارية'),
+    steps: [
+      tr('Tap Open settings.', 'دوس افتح الإعدادات.'),
+      tr(
+        'Android asks "Let the app always run in background?"',
+        'أندرويد هيسأل "تسيب التطبيق شغال في الخلفية على طول؟"',
+      ),
+      tr('Tap Allow — that\'s all.', 'دوس سماح، وبس كده.'),
+    ],
   ),
   Perm(
     'notifications',
     '🔔',
-    'Time warnings',
-    'Notifications',
+    tr('Time warnings', 'تنبيهات الوقت'),
+    tr('Notifications', 'الإشعارات'),
     Color(0xFFFFF5DC),
     required: true, // all 6 must be on to finish setup
-    sheetTitle: 'Turn on "Time warnings"',
-    androidName: 'Android calls it Notifications',
-    steps: ['Tap Open settings.', 'Switch notifications On.', 'Come back here.'],
+    sheetTitle: tr('Turn on "Time warnings"', 'شغّل "تنبيهات الوقت"'),
+    androidName: tr('Android calls it Notifications', 'أندرويد بيسميها: الإشعارات'),
+    steps: [
+      tr('Tap Open settings.', 'دوس افتح الإعدادات.'),
+      tr('Switch notifications On.', 'شغّل الإشعارات.'),
+      tr('Come back here.', 'ارجع هنا.'),
+    ],
   ),
   Perm(
     'admin',
     '🔒',
-    'Stop GoPlay being removed',
-    'Device admin',
+    tr('Stop GoPlay being removed', 'منع مسح GoPlay'),
+    tr('Device admin', 'مشرف الجهاز'),
     Color(0xFFFFF1DC),
     required: true, // all 6 must be on to finish setup
-    sheetTitle: 'Turn on "Stop GoPlay being removed"',
-    androidName: 'Android calls it Device admin',
-    steps: ['Tap Open settings.', 'Read the page and tap Activate.', 'Come back here.'],
+    sheetTitle: tr('Turn on "Stop GoPlay being removed"', 'شغّل "منع مسح GoPlay"'),
+    androidName: tr('Android calls it Device admin', 'أندرويد بيسميها: مشرف الجهاز'),
+    steps: [
+      tr('Tap Open settings.', 'دوس افتح الإعدادات.'),
+      tr('Read the page and tap Activate.', 'اقرا الصفحة ودوس تفعيل.'),
+      tr('Come back here.', 'ارجع هنا.'),
+    ],
   ),
 ];
 
-final requiredPerms = perms.where((p) => p.required).toList();
+List<Perm> get requiredPerms => perms.where((p) => p.required).toList();
 
 /// After setup: the permissions the lock can't work without. If one goes off, the child goes back to this
 /// screen and the parent is told. "Keep GoPlay running" is not here: MIUI switches it off again by itself
@@ -177,7 +204,7 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
     final r = {for (final p in perms) p.key: s[p.key] == true};
     if (!mapEquals(r, reported)) {
       reported = r;
-      Guard.report(widget.pairing.deviceToken, r); // the parent sees "✓ Protected" when the 4 are on
+      Guard.report(widget.pairing.deviceToken, r); // the parent sees tr("✓ Protected", '✓ محمي') when the 4 are on
     }
   }
 
@@ -192,7 +219,7 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) {
     final name = widget.pairing.childName;
-    final who = widget.pairing.kidsCallMe;
+    final who = known(widget.pairing.kidsCallMe);
     return PopScope(
       canPop: false, // setup must be finished
       child: Scaffold(
@@ -211,8 +238,8 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                           alignment: AlignmentDirectional.centerStart,
                           child: BackSquareButton(onTap: () => goTo(context, ChildHiScreen(widget.pairing))),
                         ),
-                        const Text(
-                          'Protect this phone',
+                        Text(
+                          tr('Protect this phone', 'احمي التليفون ده'),
                           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: navy),
                         ),
                       ],
@@ -247,7 +274,10 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                '$who: do this part with $name. Tap each one — we show you exactly what to switch on.',
+                                tr(
+                                  '$who: do this part with $name. Tap each one — we show you exactly what to switch on.',
+                                  '$who: اعمل الجزء ده مع $name. دوس على كل واحدة، وهنوريك بالظبط تشغّل إيه.',
+                                ),
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
@@ -262,14 +292,14 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                       const SizedBox(height: 16),
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
-                              'Required',
+                              tr('Required', 'مطلوب'),
                               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy),
                             ),
                           ),
                           Text(
-                            '$requiredDone of ${requiredPerms.length}',
+                            tr('$requiredDone of ${requiredPerms.length}', '$requiredDone من ${requiredPerms.length}'),
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: grey),
                           ),
                         ],
@@ -300,7 +330,9 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
                   child: BigButton(
-                    left == 0 ? 'Finish setup' : 'Finish setup · $left left',
+                    left == 0
+                        ? tr('Finish setup', 'خلّص التجهيز')
+                        : tr('Finish setup · $left left', 'خلّص التجهيز · فاضل $left'),
                     onTap: left == 0 ? () => goTo(context, AllSetScreen(widget.pairing)) : null,
                   ),
                 ),
@@ -342,8 +374,8 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(color: const Color(0xFFE2F6EC), borderRadius: BorderRadius.circular(20)),
-              child: const Text(
-                '✓ Done',
+              child: Text(
+                tr('✓ Done', '✓ تمام'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF1F9D63)),
               ),
             )
@@ -357,7 +389,7 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () => _help(p),
-                      child: const Text('Allow', style: TextStyle(fontWeight: FontWeight.w800)),
+                      child: Text(tr('Allow', 'اسمح'), style: TextStyle(fontWeight: FontWeight.w800)),
                     )
                   : OutlinedButton(
                       style: OutlinedButton.styleFrom(
@@ -367,7 +399,7 @@ class _ProtectScreenState extends State<ProtectScreen> with WidgetsBindingObserv
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () => _help(p),
-                      child: const Text('Allow', style: TextStyle(fontWeight: FontWeight.w800)),
+                      child: Text(tr('Allow', 'اسمح'), style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
             ),
         ],
@@ -451,22 +483,28 @@ class _HelpSheet extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: const Color(0xFFFFF1CC), borderRadius: BorderRadius.circular(14)),
-              child: const Text(
-                '⚠️ Switch grey? App info → ⋮ → Allow restricted settings, then try again.',
+              child: Text(
+                tr(
+                  '⚠️ Switch grey? App info → ⋮ → Allow restricted settings, then try again.',
+                  '⚠️ الزرار رمادي؟ معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيدة، وجرّب تاني.',
+                ),
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF8A5A00)),
               ),
             ),
           ],
           if (p.key == 'accessibility') ...[
             const SizedBox(height: 10),
-            const Text(
-              '🔒 GoPlay only sees which app is opened, to lock the phone. It never reads messages or what is on the screen.',
+            Text(
+              tr(
+                '🔒 GoPlay only sees which app is opened, to lock the phone. It never reads messages or what is on the screen.',
+                '🔒 GoPlay بيشوف بس أنهي أبلكيشن اتفتح، عشان يقفل التليفون. عمره ما بيقرا الرسايل ولا اللي على الشاشة.',
+              ),
               style: TextStyle(fontSize: 12.5, color: grey, height: 1.35),
             ),
           ],
           const SizedBox(height: 16),
           BigButton(
-            'Open settings',
+            tr('Open settings', 'افتح الإعدادات'),
             onTap: () {
               Navigator.of(context).pop();
               GoplayLock.openSettings(p.key);
@@ -475,8 +513,8 @@ class _HelpSheet extends StatelessWidget {
           Center(
             child: TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text(
-                'Not now',
+              child: Text(
+                tr('Not now', 'مش دلوقتي'),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: blue),
               ),
             ),

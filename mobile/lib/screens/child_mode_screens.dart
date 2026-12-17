@@ -16,6 +16,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home_screen.dart';
+import '../lang.dart';
 
 /// Who uses the phone in Child Mode.
 class ChildModeKid {
@@ -124,7 +125,7 @@ class ThisPhoneView extends StatelessWidget {
       heroPicture(kid.character, 150),
       const SizedBox(height: 14),
       Text(
-        "Use your phone as ${kid.name}'s",
+        tr("Use your phone as ${kid.name}'s", 'خلّي تليفونك بتاع ${kid.name}'),
         textAlign: TextAlign.center,
         style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: navy),
       ),
@@ -138,9 +139,24 @@ class ThisPhoneView extends StatelessWidget {
         ),
         child: Column(
           children: [
-            _row('🎯', '${kid.name} does missions and sees the points here.'),
-            _row('🔒', 'Only you can leave Child Mode — with your PIN.'),
-            _row('📱', "Phone locking works only on ${kid.name}'s own Android phone."),
+            _row(
+              '🎯',
+              tr('${kid.name} does missions and sees the points here.', '${kid.name} بيعمل المهمات ويشوف النقط هنا.'),
+            ),
+            _row(
+              '🔒',
+              tr(
+                'Only you can leave Child Mode — with your PIN.',
+                'إنت بس اللي تقدر تخرج من وضع الطفل، بالـ PIN بتاعك.',
+              ),
+            ),
+            _row(
+              '📱',
+              tr(
+                "Phone locking works only on ${kid.name}'s own Android phone.",
+                'قفل التليفون بيشتغل بس على تليفون ${kid.name} الأندرويد.',
+              ),
+            ),
           ],
         ),
       ),
@@ -206,7 +222,14 @@ class _ExitChildModeScreenState extends State<ExitChildModeScreen> {
         wrong = true;
         if (e.code == 'PIN_WRONG') {
           final left = (e.details['triesLeft'] as num?)?.toInt() ?? 0;
-          message = 'Wrong PIN. $left ${left == 1 ? 'try' : 'tries'} left.';
+          message = tr(
+            'Wrong PIN. $left ${left == 1 ? 'try' : 'tries'} left.',
+            'الـ PIN غلط. فاضل ${switch (left) {
+              1 => 'محاولة واحدة',
+              2 => 'محاولتين',
+              _ => '$left محاولات',
+            }}.',
+          );
         } else if (e.code == 'PIN_LOCKED') {
           _lock(e.retryAfterSec);
         } else {
@@ -248,13 +271,13 @@ class _ExitChildModeScreenState extends State<ExitChildModeScreen> {
     final header = <Widget>[
       const Sticker('assets/icons/ic_lock.png', size: 92),
       const SizedBox(height: 14),
-      const Text(
-        'Parent PIN',
+      Text(
+        tr('Parent PIN', 'PIN الأهل'),
         style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: navy),
       ),
       const SizedBox(height: 6),
-      const Text(
-        'Only a parent can leave Child Mode.',
+      Text(
+        tr('Only a parent can leave Child Mode.', 'الأب أو الأم بس يقدروا يخرجوا من وضع الطفل.'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 15, color: grey),
       ),
@@ -267,7 +290,10 @@ class _ExitChildModeScreenState extends State<ExitChildModeScreen> {
               ? null // the dots bounce while it checks
               : wait > 0
               ? Chip2(
-                  'Too many tries. Wait 0:${wait.toString().padLeft(2, '0')}',
+                  tr(
+                    'Too many tries. Wait 0:${wait.toString().padLeft(2, '0')}',
+                    'محاولات كتير. استنى 0:${wait.toString().padLeft(2, '0')}',
+                  ),
                   color: amberText,
                   background: amberBg,
                   icon: Icons.hourglass_bottom_rounded,
@@ -295,11 +321,11 @@ class _ExitChildModeScreenState extends State<ExitChildModeScreen> {
               if (ok != true || !context.mounted) return;
               await ChildModeKid.clear();
               if (!context.mounted) return;
-              toast(context, 'New PIN saved ✓');
+              toast(context, tr('New PIN saved ✓', 'الـ PIN الجديد اتحفظ ✓'));
               goTo(context, const HomeScreen());
             },
-            child: const Text(
-              'Forgot PIN?',
+            child: Text(
+              tr('Forgot PIN?', 'نسيت الـ PIN؟'),
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: blue),
             ),
           ),

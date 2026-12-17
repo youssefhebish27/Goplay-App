@@ -11,6 +11,7 @@ import '../widgets.dart';
 import 'connect_screen.dart';
 import 'rules_screen.dart';
 import 'setup_exit.dart';
+import '../lang.dart';
 
 /// One reward in the shop.
 class RewardItem {
@@ -24,12 +25,12 @@ class RewardItem {
 
 /// The 6 starter rewards (3 picked, like the design).
 List<RewardItem> starterRewards() => [
-  RewardItem('🍕', 'Pick dinner tonight', 50, selected: true),
-  RewardItem('🎬', 'Family Movie Night', 100, selected: true),
-  RewardItem('🍪', 'Favorite Snack', 30),
-  RewardItem('⚽', 'Outdoor Activity', 80, selected: true),
-  RewardItem('🎲', 'Board Game Time', 60),
-  RewardItem('🧸', 'Small Toy Surprise', 150),
+  RewardItem('🍕', tr('Pick dinner tonight', 'اختار عشا النهارده'), 50, selected: true),
+  RewardItem('🎬', tr('Family Movie Night', 'سهرة فيلم مع العيلة'), 100, selected: true),
+  RewardItem('🍪', tr('Favorite Snack', 'التسالي المفضلة'), 30),
+  RewardItem('⚽', tr('Outdoor Activity', 'خروجة برّه'), 80, selected: true),
+  RewardItem('🎲', tr('Board Game Time', 'وقت لعبة جماعية'), 60),
+  RewardItem('🧸', tr('Small Toy Surprise', 'لعبة صغيرة مفاجأة'), 150),
 ];
 
 class RewardShopScreen extends StatefulWidget {
@@ -45,21 +46,38 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
   final List<RewardItem> removed = []; // deleted here, still to delete on the server
   bool busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    Setup.askCode(widget.child.id); // the next screen's QR code is ready before it opens
+  }
+
   /// Picked → saved (new or changed) · not picked or deleted → removed from the server.
   Future<void> _save() async {
     setState(() => busy = true);
     try {
-      await Future.wait([
+      final save = [
         for (final r in rewards)
-          if (r.selected && r.serverId == null)
-            Api.createReward(r.name, r.emoji, r.points).then((id) => r.serverId = id)
-          else if (r.selected)
-            Api.updateReward(r.serverId!, r.name, r.emoji, r.points)
-          else if (r.serverId != null)
-            Api.deleteReward(r.serverId!).then((_) => r.serverId = null),
-        for (final r in removed)
-          if (r.serverId != null) Api.deleteReward(r.serverId!),
-      ]);
+          if (r.selected) r,
+      ];
+      final gone = [
+        for (final r in rewards)
+          if (!r.selected && r.serverId != null) r,
+      ];
+      final ids = await Api.saveRewards(
+        [
+          for (final r in save) {'id': ?r.serverId, 'title': r.name, 'emoji': r.emoji, 'points': r.points},
+        ],
+        [
+          for (final r in [...gone, ...removed]) ?r.serverId,
+        ],
+      );
+      for (final (i, r) in save.indexed) {
+        r.serverId = ids[i];
+      }
+      for (final r in gone) {
+        r.serverId = null;
+      }
       removed.clear();
       if (mounted) goTo(context, ConnectScreen(widget.child));
     } on ApiError catch (e) {
@@ -81,7 +99,12 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
         rewards.add(result.item..selected = true); // a new reward is picked at once
       }
     });
-    toast(context, result.deleted ? 'Reward deleted' : (edit == null ? 'Reward added' : 'Reward saved'));
+    toast(
+      context,
+      result.deleted
+          ? tr('Reward deleted', 'الجايزة اتمسحت')
+          : (edit == null ? tr('Reward added', 'الجايزة اتضافت') : tr('Reward saved', 'الجايزة اتحفظت')),
+    );
   }
 
   @override
@@ -89,7 +112,7 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
     final n = rewards.where((r) => r.selected).length;
     final wide = isWide(context);
     final continueButton = BigButton(
-      n == 0 ? 'Continue without rewards' : 'Continue · $n selected',
+      n == 0 ? tr('Continue without rewards', 'كمّل من غير جوايز') : tr('Continue · $n selected', 'كمّل · اخترت $n'),
       busy: busy,
       onTap: busy ? null : _save,
     );
@@ -102,7 +125,7 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
             child: Column(
               children: [
                 TopBar(
-                  'Reward Shop',
+                  tr('Reward Shop', 'متجر الجوايز'),
                   onBack: () => goTo(context, const RulesScreen()),
                   end: Setup.draft.fromHome ? CloseSquareButton(onTap: () => leaveSetup(context)) : null,
                 ),
@@ -111,13 +134,13 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                     children: [
-                      const Text(
-                        'Set up your Reward Shop',
+                      Text(
+                        tr('Set up your Reward Shop', 'جهّز متجر الجوايز'),
                         style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: navy),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Choose rewards your kids can buy with points.',
+                      Text(
+                        tr('Choose rewards your kids can buy with points.', 'اختار جوايز ولادك يقدروا ياخدوها بالنقط.'),
                         style: TextStyle(fontSize: 14.5, color: grey),
                       ),
                       const SizedBox(height: 16),
@@ -149,14 +172,24 @@ class _RewardShopScreenState extends State<RewardShopScreen> {
                       // tablet sideways: the two buttons side by side, so more cards fit
                       ? Row(
                           children: [
-                            Expanded(child: BigButton('+ Add custom reward', outlined: true, onTap: () => _open())),
+                            Expanded(
+                              child: BigButton(
+                                tr('+ Add custom reward', '+ ضيف جايزة من عندك'),
+                                outlined: true,
+                                onTap: () => _open(),
+                              ),
+                            ),
                             const SizedBox(width: 12),
                             Expanded(child: continueButton),
                           ],
                         )
                       : Column(
                           children: [
-                            BigButton('+ Add custom reward', outlined: true, onTap: () => _open()),
+                            BigButton(
+                              tr('+ Add custom reward', '+ ضيف جايزة من عندك'),
+                              outlined: true,
+                              onTap: () => _open(),
+                            ),
                             const SizedBox(height: 10),
                             continueButton,
                           ],
@@ -199,7 +232,7 @@ class _RewardTile extends StatelessWidget {
                   Text(r.emoji, style: const TextStyle(fontSize: 30)),
                   const Spacer(),
                   Padding(
-                    padding: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsetsDirectional.only(end: 4),
                     child: r.selected
                         ? const CircleAvatar(
                             radius: 13,
@@ -219,8 +252,8 @@ class _RewardTile extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                r.name,
-                maxLines: 2, // "Pick dinner tonight" fits on two lines instead of being cut
+                known(r.name),
+                maxLines: 2, // tr("Pick dinner tonight", 'اختار عشا النهارده') fits on two lines instead of being cut
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 14.5, height: 1.15, fontWeight: FontWeight.w800, color: navy),
               ),
@@ -231,14 +264,14 @@ class _RewardTile extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(color: amberBg, borderRadius: BorderRadius.circular(12)),
                     child: Text(
-                      '⭐ ${r.points}',
+                      tr('⭐ ${r.points}', '⭐ ${r.points}'),
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: navy),
                     ),
                   ),
                   const Spacer(),
                   IconButton(
                     onPressed: onEdit,
-                    tooltip: 'Edit reward',
+                    tooltip: tr('Edit reward', 'عدّل الجايزة'),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.edit_outlined, size: 20, color: grey),
                   ),
@@ -270,7 +303,7 @@ class RewardEditScreen extends StatefulWidget {
 class _RewardEditScreenState extends State<RewardEditScreen> {
   static const icons = ['🎁', '🍦', '🍕', '🎬', '🍪', '⚽', '🎲', '🧸', '🎮', '📚', '🎨', '🚲', '🏊', '🎡', '🍔', '🏀'];
 
-  late final name = TextEditingController(text: widget.edit?.name ?? '');
+  late final name = TextEditingController(text: known(widget.edit?.name ?? ''));
   late final points = TextEditingController(text: widget.edit == null ? '' : '${widget.edit!.points}');
   late String emoji = widget.edit?.emoji ?? '🎁';
   String? nameError, pointsError;
@@ -288,8 +321,12 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
     final n = name.text.trim();
     final p = int.tryParse(points.text) ?? 0;
     setState(() {
-      nameError = n.length < 2 || n.length > 40 ? 'Give the reward a name (2–40 characters)' : null;
-      pointsError = p < 10 || p > 5000 ? 'Points must be between 10 and 5,000' : null;
+      nameError = n.length < 2 || n.length > 40
+          ? tr('Give the reward a name (2–40 characters)', 'سمّي الجايزة (من 2 لـ 40 حرف)')
+          : null;
+      pointsError = p < 10 || p > 5000
+          ? tr('Points must be between 10 and 5,000', 'النقط لازم تبقى من 10 لـ 5,000')
+          : null;
     });
     if (nameError != null || pointsError != null) return;
     final e = widget.edit;
@@ -310,17 +347,20 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
       builder: (c) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
-          'Delete this reward?',
+        title: Text(
+          tr('Delete this reward?', 'تمسح الجايزة دي؟'),
           style: TextStyle(fontWeight: FontWeight.w900, color: navy),
         ),
-        content: Text('"${widget.edit!.name}" leaves the shop.', style: const TextStyle(fontSize: 15, color: grey)),
+        content: Text(
+          tr('"${known(widget.edit!.name)}" leaves the shop.', '"${known(widget.edit!.name)}" هتتشال من المتجر.'),
+          style: const TextStyle(fontSize: 15, color: grey),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel', 'إلغاء'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: red),
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('Delete'),
+            child: Text(tr('Delete', 'امسح')),
           ),
         ],
       ),
@@ -338,7 +378,7 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
         child: PhoneWidth(
           child: Column(
             children: [
-              TopBar(editing ? 'Edit reward' : 'New reward'),
+              TopBar(editing ? tr('Edit reward', 'عدّل الجايزة') : tr('New reward', 'جايزة جديدة')),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
@@ -353,8 +393,8 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
-                      'Choose an icon',
+                    Text(
+                      tr('Choose an icon', 'اختار أيقونة'),
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: navy),
                     ),
                     const SizedBox(height: 8),
@@ -381,19 +421,19 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
                     ),
                     const SizedBox(height: 20),
                     Field(
-                      'Reward name',
+                      tr('Reward name', 'اسم الجايزة'),
                       name,
-                      hint: 'e.g. Ice cream date',
+                      hint: tr('e.g. Ice cream date', 'مثلًا: خروجة آيس كريم'),
                       error: nameError,
                       onChanged: (_) => setState(() => nameError = null),
                     ),
                     Field(
-                      'Points needed',
+                      tr('Points needed', 'النقط المطلوبة'),
                       points,
                       hint: 'e.g. 120',
                       keyboard: TextInputType.number,
                       formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                      help: 'Between 10 and 5,000 points.',
+                      help: tr('Between 10 and 5,000 points.', 'من 10 لـ 5,000 نقطة.'),
                       error: pointsError,
                       onChanged: (_) => setState(() => pointsError = null),
                     ),
@@ -405,7 +445,10 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Text(
-                          '💡  Tip: one 50-point mission a day = this reward in about $days day${days == 1 ? '' : 's'}.',
+                          tr(
+                            '💡  Tip: one 50-point mission a day = this reward in about $days day${days == 1 ? '' : 's'}.',
+                            '💡  نصيحة: مهمة واحدة بـ 50 نقطة كل يوم = الجايزة دي في حوالي ${days == 1 ? 'يوم' : (days == 2 ? 'يومين' : '$days أيام')}.',
+                          ),
                           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: navy),
                         ),
                       ),
@@ -415,8 +458,8 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
                         child: TextButton.icon(
                           onPressed: _delete,
                           icon: const Icon(Icons.delete_outline, color: red),
-                          label: const Text(
-                            'Delete reward',
+                          label: Text(
+                            tr('Delete reward', 'امسح الجايزة'),
                             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: red),
                           ),
                         ),
@@ -427,7 +470,7 @@ class _RewardEditScreenState extends State<RewardEditScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                child: BigButton('Save reward', onTap: _save),
+                child: BigButton(tr('Save reward', 'احفظ الجايزة'), onTap: _save),
               ),
             ],
           ),

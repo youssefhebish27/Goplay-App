@@ -12,6 +12,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'lang.dart';
+
 class Server {
   static const port = 5000;
   static const discoveryPort = 5001;
@@ -265,10 +267,17 @@ class _ServerGateState extends State<ServerGate> {
                   children: [
                     const CircularProgressIndicator(),
                     const SizedBox(height: 20),
-                    Text('Looking for the GoPlay server…', style: t.textTheme.titleMedium, textAlign: TextAlign.center),
+                    Text(
+                      tr('Looking for the GoPlay server…', 'بندوّر على سيرفر GoPlay…'),
+                      style: t.textTheme.titleMedium,
+                      textAlign: TextAlign.center,
+                    ),
                     const SizedBox(height: 6),
                     Text(
-                      'This phone and the laptop must be on the same Wi-Fi or hotspot.',
+                      tr(
+                        'This phone and the laptop must be on the same Wi-Fi or hotspot.',
+                        'التليفون واللابتوب لازم يكونوا على نفس الواي فاي أو الهوت سبوت.',
+                      ),
                       style: t.textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
@@ -280,11 +289,19 @@ class _ServerGateState extends State<ServerGate> {
                   children: [
                     const Text('📡', style: TextStyle(fontSize: 48), textAlign: TextAlign.center),
                     const SizedBox(height: 12),
-                    Text("Can't find the GoPlay server", style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+                    Text(
+                      tr("Can't find the GoPlay server", 'مش لاقيين سيرفر GoPlay'),
+                      style: t.textTheme.titleLarge,
+                      textAlign: TextAlign.center,
+                    ),
                     const SizedBox(height: 8),
                     Text(
-                      'Check that the server is running on the laptop (npm run demo) and that this phone is on the '
-                      'same Wi-Fi or hotspot. Or type the address the laptop shows.',
+                      tr(
+                        'Check that the server is running on the laptop (npm run demo) and that this phone is on the '
+                            'same Wi-Fi or hotspot. Or type the address the laptop shows.',
+                        'اتأكد إن السيرفر شغال على اللابتوب (npm run demo) وإن التليفون ده على نفس الواي فاي '
+                            'أو الهوت سبوت. أو اكتب العنوان اللي ظاهر على اللابتوب.',
+                      ),
                       style: t.textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
@@ -295,19 +312,21 @@ class _ServerGateState extends State<ServerGate> {
                       autocorrect: false,
                       onSubmitted: (_) => _useTyped(),
                       decoration: InputDecoration(
-                        labelText: 'Laptop address',
+                        labelText: tr('Laptop address', 'عنوان اللابتوب'),
                         hintText: '192.168.43.120',
-                        errorText: _wrongTyped ? 'No GoPlay server at this address' : null,
+                        errorText: _wrongTyped
+                            ? tr('No GoPlay server at this address', 'مفيش سيرفر GoPlay على العنوان ده')
+                            : null,
                         border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: _busy ? null : _useTyped,
-                      child: Text(_busy ? 'Checking…' : 'Use this address'),
+                      child: Text(_busy ? tr('Checking…', 'بنتأكد…') : tr('Use this address', 'استخدم العنوان ده')),
                     ),
                     const SizedBox(height: 8),
-                    TextButton(onPressed: _busy ? null : _look, child: const Text('Search again')),
+                    TextButton(onPressed: _busy ? null : _look, child: Text(tr('Search again', 'دوّر تاني'))),
                   ],
                 ),
               },

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'server.dart';
+import 'lang.dart';
 
 class LiveEvent {
   final String type; // changed · notification · hello
@@ -201,7 +202,10 @@ class _LiveUsageState extends State<LiveUsage> {
 /// "27m 41s" while it counts, "27m" / "1h 5m" otherwise.
 String clock(int sec, {bool seconds = false}) {
   final h = sec ~/ 3600, m = (sec % 3600) ~/ 60, s = sec % 60;
-  if (seconds && h == 0) return m == 0 ? '${s}s' : '${m}m ${s.toString().padLeft(2, '0')}s';
-  if (h == 0) return '${m}m';
-  return m == 0 ? '${h}h' : '${h}h ${m}m';
+  if (seconds && h == 0) {
+    final ss = s.toString().padLeft(2, '0');
+    if (Lang.ar) return m == 0 ? '$s ث' : '$m د $ss ث';
+    return m == 0 ? '${s}s' : '${m}m ${ss}s';
+  }
+  return hm(sec ~/ 60);
 }

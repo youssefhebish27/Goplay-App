@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'setup.dart';
 import 'theme.dart';
+import 'lang.dart';
 
 /// The Web OAuth client id (Google Cloud project goplay-kids-2026). It is not a secret:
 /// it tells Google which server the ID token is for, and the server only accepts tokens made for it.
@@ -57,14 +58,22 @@ class _GoogleButtonState extends State<GoogleButton> {
     try {
       final token = await GoogleAuth.idToken();
       if (token == null) return; // the parent closed Google's window
-      await Api.google(token);
-      final me = await Api.me();
+      final me = await Api.google(token);
       Setup.reset();
       if (mounted) await openStep(context, me);
     } on ApiError catch (e) {
       if (mounted) toast(context, e.friendly, error: true);
     } on GoogleSignInException catch (_) {
-      if (mounted) toast(context, 'Google log in did not work. Try again, or use your email.', error: true);
+      if (mounted) {
+        toast(
+          context,
+          tr(
+            'Google log in did not work. Try again, or use your email.',
+            'الدخول بجوجل منفعش. جرّب تاني، أو ادخل بالإيميل.',
+          ),
+          error: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -101,7 +110,10 @@ class _GoogleButtonState extends State<GoogleButton> {
                   child: const Text('G', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
                 ),
                 const SizedBox(width: 10),
-                const Text('Continue with Google', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                Text(
+                  tr('Continue with Google', 'كمّل بجوجل'),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
               ],
             ),
     ),

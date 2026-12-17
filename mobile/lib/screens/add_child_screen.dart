@@ -59,8 +59,8 @@ class _AddChildScreenState extends State<AddChildScreen> {
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (_) => _CallNameSheet(
-        child: name.text.trim().isEmpty ? 'your child' : name.text.trim(),
-        start: callNames.contains(d.kidsCallMe) ? '' : (d.kidsCallMe ?? ''),
+        child: name.text.trim().isEmpty ? tr('your child', 'طفلك') : name.text.trim(),
+        start: callNames.contains(known(d.kidsCallMe ?? '')) ? '' : (d.kidsCallMe ?? ''),
       ),
     );
     if (value != null && value.isNotEmpty) {
@@ -88,7 +88,7 @@ class _AddChildScreenState extends State<AddChildScreen> {
   @override
   Widget build(BuildContext context) {
     final childName = name.text.trim().isEmpty ? tr('Your child', 'طفلك') : name.text.trim();
-    final custom = d.kidsCallMe != null && !callNames.contains(d.kidsCallMe);
+    final custom = d.kidsCallMe != null && !callNames.contains(known(d.kidsCallMe ?? ''));
     return SetupBack(
       onBack: () => leaveSetup(context),
       child: Scaffold(
@@ -167,7 +167,7 @@ class _AddChildScreenState extends State<AddChildScreen> {
                         Field(
                           tr("Child's name", 'اسم الطفل'),
                           name,
-                          hint: 'Ali',
+                          hint: tr('Ali', 'علي'),
                           error: errors['name'],
                           onChanged: (_) => setState(() => errors = {...errors}..remove('name')),
                         ),
@@ -208,8 +208,8 @@ class _AddChildScreenState extends State<AddChildScreen> {
                               ? tr('Your children call you', 'أطفالك بيندهولك')
                               : tr('$childName calls you', '$childName بيندهلك'),
                           side: tr(
-                            'they see "Call ${d.kidsCallMe ?? callNames.first}"',
-                            'هيشوف "كلّم ${d.kidsCallMe ?? callNames.first}"',
+                            'they see "Call ${known(d.kidsCallMe ?? callNames.first)}"',
+                            'هيشوف "كلّم ${known(d.kidsCallMe ?? callNames.first)}"',
                           ),
                         ),
                         Wrap(
@@ -217,7 +217,11 @@ class _AddChildScreenState extends State<AddChildScreen> {
                           runSpacing: 8,
                           children: [
                             for (final n in callNames)
-                              Pill(n, selected: d.kidsCallMe == n, onTap: () => setState(() => d.kidsCallMe = n)),
+                              Pill(
+                                n,
+                                selected: d.kidsCallMe != null && known(d.kidsCallMe!) == n,
+                                onTap: () => setState(() => d.kidsCallMe = n),
+                              ),
                             Pill(custom ? d.kidsCallMe! : tr('+ Other', '+ تاني'), selected: custom, onTap: _other),
                           ],
                         ),
@@ -252,7 +256,9 @@ class _CallNameSheetState extends State<_CallNameSheet> {
   late final text = TextEditingController(text: widget.start);
   String? error;
 
-  static const ideas = ['Mommy', 'Daddy', 'Mummy', 'Papa', 'Mom', 'Dada'];
+  static List<String> get ideas => Lang.ar
+      ? const ['ماما', 'بابا', 'مامي', 'بابي', 'ماما حبيبتي', 'بابا حبيبي']
+      : const ['Mommy', 'Daddy', 'Mummy', 'Papa', 'Mom', 'Dada'];
 
   @override
   void dispose() {
@@ -263,7 +269,7 @@ class _CallNameSheetState extends State<_CallNameSheet> {
   void _save() {
     final v = text.text.trim();
     if (v.length < 2 || v.length > 20 || !_nameRx.hasMatch(v)) {
-      setState(() => error = 'Use 2–20 letters (no numbers or symbols)');
+      setState(() => error = tr('Use 2–20 letters (no numbers or symbols)', 'من 2 لـ 20 حرف (من غير أرقام أو رموز)'));
       return;
     }
     Navigator.pop(context, v);
@@ -302,12 +308,15 @@ class _CallNameSheetState extends State<_CallNameSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'What does ${widget.child} call you?',
+                        tr('What does ${widget.child} call you?', '${widget.child} بيناديك بإيه؟'),
                         style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: navy),
                       ),
-                      const Text(
-                        "GoPlay uses it on the child's phone, like 'Call Mommy'.",
-                        style: TextStyle(fontSize: 13, color: grey),
+                      Text(
+                        tr(
+                          "GoPlay uses it on the child's phone, like 'Call Mommy'.",
+                          'GoPlay بيستخدمه على تليفون الطفل، زي "كلّم ماما".',
+                        ),
+                        style: const TextStyle(fontSize: 13, color: grey),
                       ),
                     ],
                   ),
@@ -332,19 +341,19 @@ class _CallNameSheetState extends State<_CallNameSheet> {
             ),
             const SizedBox(height: 16),
             Field(
-              'Or type a name',
+              tr('Or type a name', 'أو اكتب اسم'),
               text,
-              hint: 'e.g. Mama Sara',
+              hint: tr('e.g. Mama Sara', 'مثلًا: ماما سارة'),
               error: error,
               onChanged: (_) => setState(() => error = null),
             ),
-            BigButton('Save', onTap: _save),
+            BigButton(tr('Save', 'احفظ'), onTap: _save),
             Center(
               child: TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: blue),
+                child: Text(
+                  tr('Cancel', 'إلغاء'),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: blue),
                 ),
               ),
             ),

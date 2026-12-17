@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../api.dart';
 import '../lang.dart';
+import '../live.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../setup.dart';
@@ -16,7 +17,7 @@ import 'setup_exit.dart';
 
 // Copied from the parent pairing module (goplay-pairing-parent), now in English + Arabic.
 /// P-11 "Connect Ali" (Step 4 of 4): QR + 6 digits for the child phone.
-/// Checks every 3 s if the phone joined → P-11b. After 5 min → P-11x (Code expired).
+/// The phone joined (live, or the check every 3 s) → P-11b. After 5 min → P-11x (Code expired).
 /// Back → P-09 Reward Shop. Android back closes the app (the next launch opens P-11 again).
 /// "This phone" tab → P-12: Start Child Mode → C-04c (the child uses the parent's phone).
 class ConnectScreen extends StatefulWidget {
@@ -34,6 +35,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   bool loading = false;
   Duration left = Duration.zero;
   Timer? tick, poll;
+  StreamSubscription<LiveEvent>? joined;
   bool resumed = true;
   bool thisPhone = false; // P-12
 
@@ -44,12 +46,15 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    Live.start(); // the server says "connected" the moment the child's phone joins; the 3 s check is the backup
+    joined = Live.changes(widget.child.id).listen((_) => _check());
     _newCode();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    joined?.cancel();
     tick?.cancel();
     poll?.cancel();
     super.dispose();
@@ -67,7 +72,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       error = null;
     });
     try {
-      final c = await Api.newCode(widget.child.id);
+      final c = await Setup.code(widget.child.id);
       if (!mounted) return;
       setState(() => code = c);
       _startTimers();
@@ -236,7 +241,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
                 child: thisPhone
-                    ? YellowButton('Start Child Mode 🚀', onTap: _startChildMode)
+                    ? YellowButton(tr('Start Child Mode 🚀', 'ابدأ وضع الطفل 🚀'), onTap: _startChildMode)
                     : BigButton(
                         tr('Get a new code', 'كود جديد'),
                         icon: Icons.refresh,

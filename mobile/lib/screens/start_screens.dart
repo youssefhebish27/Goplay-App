@@ -1,6 +1,7 @@
 // F1 First launch (S-01 Splash is in splash_screen.dart) → S-02 Choose language → S-03..S-05 Onboarding → S-06 Welcome.
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../lang.dart';
@@ -11,14 +12,25 @@ import 'child_screens.dart';
 import 'login_screens.dart';
 import 'create_account_screen.dart';
 
-/// S-02 Choose your language. Arabic is paused for now ("Soon"), so English is picked.
-class LanguageScreen extends StatelessWidget {
+/// S-02 Choose your language. Tapping a card switches the app at once (Arabic = right-to-left), so the
+/// child or parent sees it before going on. It can be changed any time in Settings.
+class LanguageScreen extends StatefulWidget {
   const LanguageScreen({super.key});
 
-  Future<void> _continue(BuildContext context) async {
-    Lang.notifier.value = 'en';
-    await Store.set('lang', 'en');
-    if (context.mounted) goTo(context, const OnboardingScreen());
+  @override
+  State<LanguageScreen> createState() => _LanguageScreenState();
+}
+
+class _LanguageScreenState extends State<LanguageScreen> {
+  Future<void> _pick(String code) async {
+    HapticFeedback.selectionClick();
+    await Lang.set(code);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _continue() async {
+    await Lang.set(Lang.code);
+    if (mounted) goTo(context, const OnboardingScreen());
   }
 
   @override
@@ -27,26 +39,24 @@ class LanguageScreen extends StatelessWidget {
     final top = [
       Image.asset('assets/logo.png', width: wide ? 160 : 120, cacheWidth: 360),
       const SizedBox(height: 22),
-      const Text(
-        'Choose your language',
-        style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: navy),
+      Text(
+        tr('Choose your language', 'اختار لغتك'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: navy),
       ),
       const SizedBox(height: 6),
-      const Text('You can change it any time in Settings.', style: TextStyle(fontSize: 15, color: grey)),
-    ];
-    final cards = [
-      _LangCard('assets/icons/lang_en.png', 'English', 'الإنجليزية', true, () {}),
-      const SizedBox(height: 14),
-      _LangCard(
-        'assets/icons/lang_ar.png',
-        'العربية',
-        'Arabic',
-        false,
-        () => toast(context, 'Arabic is coming soon.'),
-        soon: true,
+      Text(
+        tr('You can change it any time in Settings.', 'تقدر تغيّرها في أي وقت من الإعدادات.'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 15, color: grey),
       ),
     ];
-    final button = BigButton('Continue', onTap: () => _continue(context));
+    final cards = [
+      _LangCard('assets/icons/lang_en.png', 'English', 'الإنجليزية', !Lang.ar, () => _pick('en')),
+      const SizedBox(height: 14),
+      _LangCard('assets/icons/lang_ar.png', 'العربية', 'Arabic', Lang.ar, () => _pick('ar')),
+    ];
+    final button = BigButton(tr('Continue', 'يلا بينا'), onTap: _continue);
     return Scaffold(
       body: SafeArea(
         child: PhoneWidth(
@@ -88,12 +98,12 @@ class LanguageScreen extends StatelessWidget {
 
 class _LangCard extends StatelessWidget {
   final String icon, title, sub;
-  final bool selected, soon;
+  final bool selected;
   final VoidCallback onTap;
-  const _LangCard(this.icon, this.title, this.sub, this.selected, this.onTap, {this.soon = false});
+  const _LangCard(this.icon, this.title, this.sub, this.selected, this.onTap);
 
   @override
-  Widget build(BuildContext context) => Opacity(opacity: soon ? 0.55 : 1, child: _card());
+  Widget build(BuildContext context) => _card();
 
   Widget _card() => Material(
     color: Colors.white,
@@ -124,14 +134,11 @@ class _LangCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (soon)
-              const Chip2('Soon', color: grey, background: Color(0xFFEDEFF3), small: true)
-            else
-              Icon(
-                selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                color: selected ? blue : const Color(0xFFC9D0DA),
-                size: 28,
-              ),
+            Icon(
+              selected ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: selected ? blue : const Color(0xFFC9D0DA),
+              size: 28,
+            ),
           ],
         ),
       ),

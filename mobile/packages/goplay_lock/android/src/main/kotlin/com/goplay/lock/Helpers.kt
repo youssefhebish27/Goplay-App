@@ -122,11 +122,11 @@ object Notifs {
     fun guard(c: Context): Notification {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH_GUARD) == null)
-            nm.createNotificationChannel(NotificationChannel(CH_GUARD, "GoPlay protection", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CH_GUARD, if (Prefs.get(c).ar()) "حماية GoPlay" else "GoPlay protection", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(c, CH_GUARD)
             .setSmallIcon(R.drawable.ic_stat_goplay)
             .setColor(BRAND)
-            .setContentTitle("GoPlay is protecting this phone")
+            .setContentTitle(if (Prefs.get(c).ar()) "GoPlay بيحمي التليفون ده" else "GoPlay is protecting this phone")
             .setOngoing(true)
             .build()
     }

@@ -90,4 +90,4 @@ App-level Kotlin in `android/app/src/main/kotlin/…`: `PolicySync.kt` (gets the
 ## Notes
 
 - The app id is `com.goplay.goplay_test`. It is kept on purpose: the Google sign-in client is tied to it.
-- The interface is English today; every text is already written as `tr('English', 'عربي')`, so Arabic is the next step.
+- The whole interface is in English and Arabic (right-to-left). Every text is written as `tr('English', 'عربي')`, and the language changes in one frame, with nothing lost on the screen (`lib/lang.dart`).

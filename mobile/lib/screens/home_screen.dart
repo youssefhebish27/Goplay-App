@@ -11,7 +11,6 @@ import '../api.dart';
 import '../live.dart';
 import '../lang.dart';
 import '../setup.dart';
-import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../fun.dart';
@@ -27,10 +26,10 @@ const _maxChildren = 5;
 /// One child with everything his card needs.
 class _Kid {
   final Child child;
-  final Device? device;
-  final ScreenTime? time;
+  final ScreenTime time;
   final bool childMode; // the child uses this phone (P-12)
-  _Kid(this.child, this.device, this.time, this.childMode);
+  Device? get device => time.device;
+  _Kid(this.child, this.time, this.childMode);
 }
 
 class HomeScreen extends StatefulWidget {
@@ -46,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
   String? error;
   int tab = 0; // 0 Home · 1 Settings
   Timer? refresh;
+  int _asked = 0;
   int unread = 0; // the red number on the bell
   StreamSubscription<LiveEvent>? notices;
   static const _device = MethodChannel('goplay_test/device');
@@ -53,7 +53,10 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
   @override
   void initState() {
     super.initState();
-    _load();
+    final ready = HomeData.ready; // read while the logo played: Home opens already filled
+    HomeData.ready = null;
+    if (ready != null) _show(ready);
+    _load(quiet: ready != null);
     listenLive(() => _load(quiet: true)); // live: a phone locked, a hero changed, time used …
     // A new bell item: a phone notification on this (the parent's) phone, and the bell number goes up
     notices = Live.events.where((e) => e.type == 'notification').listen((e) {
@@ -89,37 +92,28 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
     super.dispose();
   }
 
-  /// Everything at once: the children first, then each child's phone and screen time side by side.
+  void _show(HomeData d) {
+    me = d.me;
+    kids = [for (final (c, t, mode) in d.kids) _Kid(c, t, mode)];
+    unread = d.unread;
+    error = null;
+  }
+
+  /// Lock / unlock / add time: the server's answer is the child's new state, so the card changes at once.
+  void _changed(Child c, ScreenTime? now) {
+    if (now != null) {
+      setState(() => kids = [for (final k in kids!) k.child.id == c.id ? _Kid(now.child ?? c, now, k.childMode) : k]);
+    }
+    unawaited(_load(quiet: true));
+  }
+
+  /// Everything in one request (GET /home).
   Future<void> _load({bool quiet = false}) async {
+    final n = ++_asked;
     if (!quiet) setState(() => error = null);
     try {
-      unawaited(
-        Api.notifications()
-            .then((l) {
-              if (mounted) setState(() => unread = l.where((n) => !n.read).length);
-            })
-            .catchError((_) {}),
-      );
-      final results = await Future.wait([Api.me(), Api.children()]);
-      final m = results[0] as Me, children = results[1] as List<Child>;
-      final list = await Future.wait([
-        for (final c in children)
-          () async {
-            final r = await Future.wait([
-              Api.devices(c.id).then((d) => d.firstOrNull),
-              Api.screenTime(c.id).then<ScreenTime?>((t) => t).catchError((_) => null),
-              ChildModeStore.uses(c.id),
-            ]);
-            return _Kid(c, r[0] as Device?, r[1] as ScreenTime?, r[2] as bool);
-          }(),
-      ]);
-      if (mounted) {
-        setState(() {
-          me = m;
-          kids = list;
-          error = null;
-        });
-      }
+      final d = await Api.home();
+      if (mounted && n == _asked) setState(() => _show(d)); // an older answer never replaces a newer one
     } on ApiError catch (e) {
       if (mounted && !quiet) setState(() => error = e.friendly);
     }
@@ -350,12 +344,15 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Add your phone number',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
+                          Text(
+                            tr('Add your phone number', 'ضيف رقم تليفونك'),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navy),
                           ),
                           Text(
-                            'So your kids can call you from a locked phone.',
+                            tr(
+                              'So your kids can call you from a locked phone.',
+                              'عشان ولادك يقدروا يكلموك والتليفون مقفول.',
+                            ),
                             style: TextStyle(
                               fontSize: 13.5,
                               color: navy.withValues(alpha: 0.75),
@@ -377,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
             PopIn(
               key: ValueKey(k.child.id),
               delay: 70 * i,
-              child: _ChildCard(k, callMe: me!.kidsCallMe ?? callNames.first, changed: () => _load(quiet: true)),
+              child: _ChildCard(k, callMe: me!.kidsCallMe ?? callNames.first, changed: (now) => _changed(k.child, now)),
             ),
         ],
       ),
@@ -385,17 +382,10 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
   }
 }
 
-/// "2h 10m" / "45m"
-String _hm(int min) {
-  final h = min ~/ 60, m = min % 60;
-  if (h == 0) return '${m}m';
-  return m == 0 ? '${h}h' : '${h}h ${m}m';
-}
-
 class _ChildCard extends StatefulWidget {
   final _Kid kid;
   final String callMe;
-  final VoidCallback changed;
+  final ValueChanged<ScreenTime?> changed; // the new state, or null = read it again
   const _ChildCard(this.kid, {required this.callMe, required this.changed});
 
   @override
@@ -409,23 +399,24 @@ class _ChildCardState extends State<_ChildCard> {
   String get first => c.name.split(' ').first;
 
   /// Lock now / Unlock / Add time (the sheets live in child_detail_screen.dart, shared with P-15).
-  Future<void> _do(Future<bool> Function() flow) async {
+  Future<void> _do(Future<ScreenTime?> Function() flow) async {
     setState(() => busy = true);
-    if (await flow()) widget.changed();
+    final now = await flow();
+    if (now != null && mounted) widget.changed(now);
     if (mounted) setState(() => busy = false);
   }
 
   void _open() =>
       Navigator.of(context)
-          .push(fadeRoute<void>(ChildDetailScreen(c, callMe: widget.callMe)))
-          .then((_) => widget.changed());
+          .push(fadeRoute<void>(ChildDetailScreen(c, callMe: widget.callMe, time: widget.kid.time)))
+          .then((_) => widget.changed(null));
 
   @override
   Widget build(BuildContext context) {
     final k = widget.kid, t = k.time, d = k.device;
     final noPhone = d == null;
     final protectionOff = d != null && !d.protectionOk;
-    final state = t?.lockState ?? 'NO_PHONE';
+    final state = t.lockState;
 
     // -> What the card says and which button it shows (P-13 / P-13b rules)
     String status;
@@ -438,7 +429,7 @@ class _ChildCardState extends State<_ChildCard> {
       statusColor = const Color(0xFF1B5FA8);
       sub = tr('No time limit in Child Mode', 'مفيش حد للوقت في وضع الطفل');
       button = (
-        'Child Mode',
+        tr('Child Mode', 'وضع الطفل'),
         () => goTo(
           context,
           childModeStart(ChildModeKid(childId: c.id, name: c.name, character: c.character, callMe: widget.callMe)),
@@ -468,10 +459,10 @@ class _ChildCardState extends State<_ChildCard> {
         false,
       );
     } else if (state == 'MANUAL') {
-      final until = t!.lockedUntil;
+      final until = t.lockedUntil;
       status = tr('🔒 Locked by you', '🔒 إنت قفلته');
       statusColor = red;
-      final at = until == null ? null : TimeOfDay.fromDateTime(until).format(context);
+      final at = until == null ? null : clockTime('${until.hour}:${until.minute.toString().padLeft(2, '0')}');
       sub = at == null ? tr('Until you unlock it', 'لحد ما تفتحه') : tr('Until $at', 'لحد $at');
       sub = t.delivered
           ? '$sub · ✓ ${tr("$first's phone got it", 'وصل لتليفون $first')}'
@@ -482,18 +473,20 @@ class _ChildCardState extends State<_ChildCard> {
       statusColor = red;
       button = (tr('+ Add time', '+ زوّد وقت'), () => _do(() => addTimeFlow(context, c)), true);
     } else if (state == 'SCHEDULE') {
-      status = '🌙 ${t?.scheduleName ?? tr('Quiet time', 'وقت راحة')}';
+      status = '🌙 ${known(t.scheduleName ?? tr('Quiet time', 'وقت راحة'))}';
       statusColor = purple;
       button = (tr('🔒 Lock', '🔒 اقفل'), () => _do(() => lockFlow(context, c)), false);
     } else {
-      status = tr('● Open · ${_hm(t?.leftMin ?? 0)} left', '● مفتوح · فاضل ${_hm(t?.leftMin ?? 0)}');
+      status = tr('● Open · ${hm(t.leftMin)} left', '● مفتوح · فاضل ${hm(t.leftMin)}');
       statusColor = green;
       button = (tr('🔒 Lock', '🔒 اقفل'), () => _do(() => lockFlow(context, c)), false);
     }
     // The phone stopped checking in (off, no internet, GoPlay removed): say so, instead of a stale "Open"
     final away = d?.away;
     if (away != null && !noPhone) {
-      final ago = away.inHours >= 1 ? '${away.inHours} h' : '${away.inMinutes} min';
+      final ago = away.inHours >= 1
+          ? tr('${away.inHours} h', '${away.inHours} ساعة')
+          : tr('${away.inMinutes} min', '${away.inMinutes} دقيقة');
       if (state == 'OPEN' || protectionOff) {
         status = tr('Not seen for $ago', 'مش باين من $ago');
         statusIcon = Icons.wifi_off_rounded;
@@ -505,7 +498,7 @@ class _ChildCardState extends State<_ChildCard> {
       );
     }
 
-    final showUsage = t != null && !noPhone;
+    final showUsage = !noPhone;
     final share = showUsage && t.allowedMin > 0 ? (t.usedMin / t.allowedMin).clamp(0.0, 1.0) : 0.0;
 
     return Pressable(
@@ -546,7 +539,7 @@ class _ChildCardState extends State<_ChildCard> {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      if (state == 'OPEN' && t != null && t.inUse)
+                      if (state == 'OPEN' && t.inUse)
                         LiveUsage(
                           usedMin: t.usedMin,
                           allowedMin: t.allowedMin,
@@ -599,8 +592,8 @@ class _ChildCardState extends State<_ChildCard> {
               const SizedBox(height: 8),
               Text(
                 tr(
-                  '📱 ${_hm(t.usedMin)} of ${_hm(t.allowedMin)} today',
-                  '📱 ${_hm(t.usedMin)} من ${_hm(t.allowedMin)} النهارده',
+                  '📱 ${hm(t.usedMin)} of ${hm(t.allowedMin)} today',
+                  '📱 ${hm(t.usedMin)} من ${hm(t.allowedMin)} النهارده',
                 ),
                 style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
               ),

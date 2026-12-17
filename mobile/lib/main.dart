@@ -1,4 +1,4 @@
-// GoPlay — the parent's first journey (English) + the child phone, against the real goplay-backend:
+// GoPlay — the parent's first journey + the child phone, against the real goplay-backend:
 // Parent: S-01 Splash → S-02 Language → S-03..05 Onboarding → S-06 Welcome → P-02 Create account → P-02s
 //   → P-06 / P-06c / P-06s Parent PIN → P-07 Add your child → P-08 Screen rules → P-09 Reward Shop
 //   → P-11 Connect → P-11b → P-13 Home.
@@ -27,6 +27,7 @@ final navigatorKey = GlobalKey<NavigatorState>();
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   FullScreen.start();
+  Api.watchResume();
   HeroFace.loadPoses();
   Server.load = () => Store.get('server');
   Server.save = (u) => Store.set('server', u);
@@ -68,10 +69,26 @@ void main() {
 
 /// The lock screen the lock module draws over every app on the child's phone (its second Flutter engine starts here).
 @pragma('vm:entry-point')
-void lockMain() {
+Future<void> lockMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   HeroFace.loadPoses();
-  runApp(MaterialApp(title: 'GoPlay', debugShowCheckedModeBanner: false, theme: theme, home: const LockScreen()));
+  // This engine can't read the app's saved values: the lock module keeps a copy of the language.
+  try {
+    Lang.notifier.value = await GoplayLock.language();
+  } catch (_) {}
+  runApp(
+    ValueListenableBuilder<String>(
+      valueListenable: Lang.notifier, // the lock screen updates it when the app's language changed
+      builder: (_, lang, _) => MaterialApp(
+        title: 'GoPlay',
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        builder: (context, child) =>
+            Directionality(textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr, child: child!),
+        home: const LockScreen(),
+      ),
+    ),
+  );
 }
 
 /// Full screen: no status bar (time, Wi-Fi, battery) over the app. Android shows the bars again when the

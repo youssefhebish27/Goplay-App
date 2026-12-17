@@ -31,11 +31,19 @@ class _RulesScreenState extends State<RulesScreen> {
   Future<void> _continue() async {
     setState(() => busy = true);
     try {
-      if (d.kidsCallMe != null) await Api.updateMe(kidsCallMe: d.kidsCallMe);
-      final body = {'name': d.name, 'ageGroup': d.ageGroup, 'interests': d.interests.toList()};
+      // the child, the limits and "they call you", all in one request
+      final body = {
+        'name': d.name,
+        'ageGroup': d.ageGroup,
+        'interests': d.interests.toList(),
+        'kidsCallMe': ?d.kidsCallMe,
+        'rules': {
+          'schoolDayLimitMin': d.schoolDayMin,
+          'weekendLimitMin': d.weekendDifferent ? d.weekendMin : d.schoolDayMin,
+        },
+      };
       final child = d.childId == null ? await Api.createChild(body) : await Api.updateChild(d.childId!, body);
       d.childId = child.id;
-      await Api.saveRules(child.id, d.schoolDayMin, d.weekendDifferent ? d.weekendMin : d.schoolDayMin);
       if (mounted) goTo(context, RewardShopScreen(child));
     } on ApiError catch (e) {
       if (mounted) toast(context, e.friendly, error: true);

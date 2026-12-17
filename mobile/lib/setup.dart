@@ -75,7 +75,31 @@ class Setup {
   static ChildDraft draft = ChildDraft();
   static String parentName = '';
 
+  /// The pairing code for the Connect screen, asked one screen earlier so the QR shows at once.
+  static (String childId, Future<PairingCode> code)? _code;
+  static void askCode(String childId) {
+    final code = Api.newCode(childId);
+    code.ignore(); // an error is shown by the Connect screen, if it is still there
+    _code = (childId, code);
+  }
+
+  /// The code asked before (once, and only with 3 minutes or more left), or a new one.
+  static Future<PairingCode> code(String childId) async {
+    final ready = _code;
+    _code = null;
+    if (ready != null && ready.$1 == childId) {
+      try {
+        final c = await ready.$2;
+        if (c.expiresAt.difference(DateTime.now()).inMinutes >= 3) return c;
+      } on ApiError {
+        // ask again below
+      }
+    }
+    return Api.newCode(childId);
+  }
+
   static void reset() {
+    _code = null;
     draft = ChildDraft();
     parentName = '';
   }

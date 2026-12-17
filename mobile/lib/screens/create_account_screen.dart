@@ -50,8 +50,14 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   Map<String, String> errors = {};
   String? banner;
 
-  /// Set after register + login worked, so a second try (e.g. phone already used) only saves the phone.
-  String? _accountEmail;
+  @override
+  void initState() {
+    super.initState();
+    Api.warmUp(); // the connection is ready before "Create" is pressed, also after a slow form
+    for (final c in [name, email, phone, password, confirm]) {
+      c.addListener(Api.warmUp);
+    }
+  }
 
   @override
   void dispose() {
@@ -95,27 +101,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     setState(() => busy = true);
     final mail = email.text.trim().toLowerCase();
     try {
-      if (_accountEmail != mail) {
-        try {
-          await Api.register(name.text.trim(), mail, password.text);
-        } on ApiError catch (e) {
-          if (e.status == 409) {
-            if (!mounted) return;
-            setState(
-              () => errors = {
-                'email': tr(
-                  'This email already has an account. Log in instead',
-                  'الإيميل ده عليه حساب بالفعل. سجّل دخول بدل كده',
-                ),
-              },
-            );
-            return;
-          }
-          rethrow;
-        }
-        _accountEmail = mail;
-      }
-      await Api.updateMe(phone: phone.text.trim(), language: Lang.ar ? 'AR' : 'EN');
+      await Api.register(
+        name.text.trim(),
+        mail,
+        password.text,
+        phone: phone.text.trim(),
+        language: Lang.ar ? 'AR' : 'EN',
+      );
       Setup.reset();
       Setup.parentName = name.text.trim();
       if (mounted) goTo(context, const AccountCreatedScreen());
@@ -127,6 +119,17 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             'phone': tr('This phone number is already used by another account', 'الرقم ده مستخدم في حساب تاني'),
           },
         );
+        _showFirstError();
+      } else if (e.status == 409) {
+        setState(
+          () => errors = {
+            'email': tr(
+              'This email already has an account. Log in instead',
+              'الإيميل ده عليه حساب بالفعل. سجّل دخول بدل كده',
+            ),
+          },
+        );
+        _showFirstError();
       } else if (e.code == 'VALIDATION_ERROR') {
         setState(() => banner = tr('Check the fields and try again.', 'راجع الخانات وجرّب تاني.'));
       } else {
@@ -148,7 +151,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       child: Field(
         tr('Your name', 'اسمك'),
         name,
-        hint: 'Youssef Hebish',
+        hint: tr('Youssef Hebish', 'يوسف حبيش'),
         action: next,
         error: errors['name'],
         onChanged: (_) => _clear('name'),
@@ -172,7 +175,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       child: Field(
         tr('Phone number', 'رقم الموبايل'),
         phone,
-        hint: '01012345678 (11 digits)',
+        hint: tr('01012345678 (11 digits)', '01012345678'),
         keyboard: TextInputType.phone,
         textDirection: TextDirection.ltr,
         formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
@@ -296,10 +299,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             child: Wrap(
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                const Text('I agree to the ', style: TextStyle(fontSize: 14, color: navy)),
-                                _Link('Terms of Use', () => _openTerms(1)),
-                                const Text(' and ', style: TextStyle(fontSize: 14, color: navy)),
-                                _Link('Privacy Policy', () => _openTerms(0)),
+                                Text(
+                                  tr('I agree to the ', 'أنا موافق على '),
+                                  style: const TextStyle(fontSize: 14, color: navy),
+                                ),
+                                _Link(tr('Terms of Use', 'شروط الاستخدام'), () => _openTerms(1)),
+                                Text(tr(' and ', ' و'), style: const TextStyle(fontSize: 14, color: navy)),
+                                _Link(tr('Privacy Policy', 'سياسة الخصوصية'), () => _openTerms(0)),
                               ],
                             ),
                           ),
@@ -314,17 +320,17 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text(
-                            'Already have an account?',
-                            style: TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
+                          Text(
+                            tr('Already have an account?', 'عندك حساب؟'),
+                            style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
                           ),
                           TextButton(
                             onPressed: () =>
                                 Navigator.of(context)
                                     .pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen())),
-                            child: const Text(
-                              'Log in',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: blue),
+                            child: Text(
+                              tr('Log in', 'ادخل'),
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: blue),
                             ),
                           ),
                         ],

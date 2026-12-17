@@ -1,4 +1,4 @@
-// Chapter 5 — a parent who already has an account (English; Arabic is paused):
+// Chapter 5 — a parent who already has an account:
 // P-01 Log In (+ P-01x field errors, P-01y wrong email or password, P-01z too many tries, P-01e log in again)
 // → where the parent stopped (PIN / Add child / Rules / Connect / Home).
 // Forgot password: P-03 (+ P-03x) → P-04 Check your email → P-04m the email → P-05 New password
@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'create_account_screen.dart';
 import 'start_screens.dart';
+import '../lang.dart';
 
 final _emailRx = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 final _letter = RegExp(r'[A-Za-z]');
@@ -128,6 +129,10 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    Api.warmUp(); // the connection is ready before "Log in" is pressed
+    for (final c in [email, password]) {
+      c.addListener(Api.warmUp);
+    }
     if (widget.email != null) WidgetsBinding.instance.addPostFrameCallback((_) => passwordFocus.requestFocus());
   }
 
@@ -160,8 +165,10 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
     final mail = email.text.trim().toLowerCase();
     final e = <String, String>{};
-    if (!_emailRx.hasMatch(mail)) e['email'] = 'Enter a valid email, like name@mail.com';
-    if (password.text.isEmpty) e['password'] = 'Enter your password';
+    if (!_emailRx.hasMatch(mail)) {
+      e['email'] = tr('Enter a valid email, like name@mail.com', 'اكتب إيميل صح، زي name@mail.com');
+    }
+    if (password.text.isEmpty) e['password'] = tr('Enter your password', 'اكتب كلمة السر');
     setState(() {
       errors = e;
       problem = null;
@@ -169,8 +176,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (e.isNotEmpty) return;
     setState(() => busy = true);
     try {
-      await Api.login(mail, password.text);
-      final me = await Api.me();
+      final me = await Api.login(mail, password.text);
       Setup.reset();
       if (mounted) await openStep(context, me);
     } on ApiError catch (err) {
@@ -217,20 +223,30 @@ class _LoginScreenState extends State<LoginScreen> {
     Widget? banner;
     if (wait > 0) {
       banner = _Banner('⏳', amberText, amberBg, [
-        const TextSpan(text: 'Too many tries. For your safety, wait a little or reset your password. '),
+        TextSpan(
+          text: tr(
+            'Too many tries. For your safety, wait a little or reset your password. ',
+            'محاولات كتير. عشان أمانك، استنى شوية أو غيّر كلمة السر. ',
+          ),
+        ),
         WidgetSpan(
           alignment: PlaceholderAlignment.baseline,
           baseline: TextBaseline.alphabetic,
-          child: _inline('Reset password', _forgot),
+          child: _inline(tr('Reset password', 'غيّر كلمة السر'), _forgot),
         ),
       ]);
     } else if (wrongPair) {
       banner = _Banner('⚠️', red, const Color(0xFFFDE3E3), [
-        const TextSpan(text: 'Email or password is wrong. Check both and try again. '),
+        TextSpan(
+          text: tr(
+            'Email or password is wrong. Check both and try again. ',
+            'الإيميل أو كلمة السر غلط. راجعهم وجرّب تاني. ',
+          ),
+        ),
         WidgetSpan(
           alignment: PlaceholderAlignment.baseline,
           baseline: TextBaseline.alphabetic,
-          child: _inline('Forgot your password?', _forgot, bold: wrongTries >= 3),
+          child: _inline(tr('Forgot your password?', 'نسيت كلمة السر؟'), _forgot, bold: wrongTries >= 3),
         ),
       ]);
     } else if (problem != null) {
@@ -255,19 +271,19 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Welcome Back! 👋',
+                        Text(
+                          tr('Welcome Back! 👋', 'أهلًا بيك تاني! 👋'),
                           style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: navy),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          "Log in to manage your child's adventures.",
+                        Text(
+                          tr("Log in to manage your child's adventures.", 'ادخل عشان تتابع مغامرات طفلك.'),
                           style: TextStyle(fontSize: 15, color: grey),
                         ),
                         const SizedBox(height: 22),
                         ?banner,
                         Field(
-                          'Email address',
+                          tr('Email address', 'الإيميل'),
                           email,
                           hint: 'youssef@example.com',
                           keyboard: TextInputType.emailAddress,
@@ -277,9 +293,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           onChanged: (_) => _typing('email'),
                         ),
                         Field(
-                          'Password',
+                          tr('Password', 'كلمة السر'),
                           password,
-                          hint: 'Enter your password',
+                          hint: tr('Enter your password', 'اكتب كلمة السر'),
                           focus: passwordFocus,
                           obscure: hide,
                           onEye: () => setState(() => hide = !hide),
@@ -288,10 +304,15 @@ class _LoginScreenState extends State<LoginScreen> {
                           bad: wrongPair,
                           onChanged: (_) => _typing('password'),
                         ),
-                        Align(alignment: AlignmentDirectional.centerEnd, child: _Link('Forgot Password?', _forgot)),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: _Link(tr('Forgot Password?', 'نسيت كلمة السر؟'), _forgot),
+                        ),
                         const SizedBox(height: 10),
                         BigButton(
-                          wait > 0 ? 'Try again in ${_mmss(wait)}' : 'Log In',
+                          wait > 0
+                              ? tr('Try again in ${_mmss(wait)}', 'جرّب تاني بعد ${_mmss(wait)}')
+                              : tr('Log In', 'دخول'),
                           busy: busy,
                           onTap: wait > 0 ? null : _login,
                         ),
@@ -300,8 +321,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         const Spacer(),
                         Center(
                           child: _askLine(
-                            'New to GoPlay?',
-                            'Create an account',
+                            tr('New to GoPlay?', 'جديد على GoPlay؟'),
+                            tr('Create an account', 'اعمل حساب'),
                             () =>
                                 Navigator.of(context)
                                     .pushReplacement(MaterialPageRoute(builder: (_) => const CreateAccountScreen())),
@@ -370,7 +391,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     FocusScope.of(context).unfocus();
     final mail = email.text.trim().toLowerCase();
     setState(() {
-      error = _emailRx.hasMatch(mail) ? null : 'Enter a valid email, like name@mail.com';
+      error = _emailRx.hasMatch(mail)
+          ? null
+          : tr('Enter a valid email, like name@mail.com', 'اكتب إيميل صح، زي name@mail.com');
       problem = null;
       noAccount = false;
     });
@@ -387,7 +410,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       }
       setState(
         () => problem = e.status == 429
-            ? 'Too many requests. Try again in ${(e.retryAfterSec / 60).ceil()} min.'
+            ? tr(
+                'Too many requests. Try again in ${(e.retryAfterSec / 60).ceil()} min.',
+                'طلبات كتير. جرّب تاني بعد ${(e.retryAfterSec / 60).ceil()} دقيقة.',
+              )
             : e.friendly,
       );
     } finally {
@@ -408,20 +434,20 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '🤔  No GoPlay account with this email',
+        Text(
+          tr('🤔  No GoPlay account with this email', '🤔  مفيش حساب GoPlay بالإيميل ده'),
           style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: navy),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Check the spelling, or create a new account.',
+        Text(
+          tr('Check the spelling, or create a new account.', 'راجع الإيميل، أو اعمل حساب جديد.'),
           style: TextStyle(fontSize: 14, color: grey, height: 1.4),
         ),
         const SizedBox(height: 10),
         GestureDetector(
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreateAccountScreen())),
-          child: const Text(
-            'Create an account →',
+          child: Text(
+            tr('Create an account →', 'اعمل حساب ←'),
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: blue),
           ),
         ),
@@ -444,21 +470,24 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   children: [
                     const Center(child: Sticker('assets/icons/ic_key.png', size: 120)),
                     const SizedBox(height: 22),
-                    const Text(
-                      'Forgot Password?',
+                    Text(
+                      tr('Forgot Password?', 'نسيت كلمة السر؟'),
                       style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: navy),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
-                      "Don't worry! Enter your email and we'll send you a link to reset your password.",
+                    Text(
+                      tr(
+                        "Don't worry! Enter your email and we'll send you a link to reset your password.",
+                        'ولا يهمك! اكتب إيميلك وهنبعتلك لينك تغيّر بيه كلمة السر.',
+                      ),
                       style: TextStyle(fontSize: 15, color: grey, height: 1.4),
                     ),
                     const SizedBox(height: 22),
                     if (problem != null) _Banner('⏳', red, const Color(0xFFFDE3E3), [TextSpan(text: problem)]),
                     Field(
-                      'Email address',
+                      tr('Email address', 'الإيميل'),
                       email,
-                      hint: 'Enter your registered email',
+                      hint: tr('Enter your registered email', 'اكتب الإيميل اللي عملت بيه الحساب'),
                       keyboard: TextInputType.emailAddress,
                       textDirection: TextDirection.ltr,
                       icon: Icons.mail_outline_rounded,
@@ -479,9 +508,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       child: noAccount ? _noAccount() : const SizedBox(width: double.infinity),
                     ),
                     const SizedBox(height: 4),
-                    BigButton('Send Reset Link', busy: busy, onTap: _send),
+                    BigButton(tr('Send Reset Link', 'ابعت اللينك'), busy: busy, onTap: _send),
                     const Spacer(),
-                    Center(child: _askLine('Remember your password?', 'Log In', _toLogin)),
+                    Center(
+                      child: _askLine(
+                        tr('Remember your password?', 'افتكرت كلمة السر؟'),
+                        tr('Log In', 'دخول'),
+                        _toLogin,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -539,13 +574,18 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
     try {
       await Api.forgotPassword(widget.email);
       if (!mounted) return;
-      toast(context, 'Sent again. The old link no longer works.');
+      toast(context, tr('Sent again. The old link no longer works.', 'اتبعت تاني. اللينك القديم مبقاش شغال.'));
       _countDown();
     } on ApiError catch (e) {
       if (mounted) {
         toast(
           context,
-          e.status == 429 ? 'Too many requests. Try again in ${(e.retryAfterSec / 60).ceil()} min.' : e.friendly,
+          e.status == 429
+              ? tr(
+                  'Too many requests. Try again in ${(e.retryAfterSec / 60).ceil()} min.',
+                  'طلبات كتير. جرّب تاني بعد ${(e.retryAfterSec / 60).ceil()} دقيقة.',
+                )
+              : e.friendly,
         );
       }
     } finally {
@@ -555,7 +595,15 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
 
   Future<void> _openMail() async {
     final ok = await PhoneInfo.openEmailApp();
-    if (!ok && mounted) toast(context, 'No email app on this phone. Open your email on another device.');
+    if (!ok && mounted) {
+      toast(
+        context,
+        tr(
+          'No email app on this phone. Open your email on another device.',
+          'مفيش أبلكيشن إيميل على التليفون ده. افتح إيميلك من جهاز تاني.',
+        ),
+      );
+    }
   }
 
   void _toLogin() => goTo(context, LoginScreen(email: widget.email));
@@ -575,8 +623,8 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
                     const Spacer(),
                     const Sticker('assets/icons/ic_mailbox.png', size: 132),
                     const SizedBox(height: 22),
-                    const Text(
-                      'Check Your Email!',
+                    Text(
+                      tr('Check Your Email!', 'شوف إيميلك!'),
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: navy),
                     ),
@@ -584,55 +632,57 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
                     Text.rich(
                       TextSpan(
                         children: [
-                          const TextSpan(text: 'We sent a password reset link to\n'),
+                          TextSpan(text: tr('We sent a password reset link to\n', 'بعتنا لينك تغيير كلمة السر على\n')),
                           TextSpan(
                             text: widget.email,
                             style: const TextStyle(fontWeight: FontWeight.w800, color: navy),
                           ),
-                          const TextSpan(text: ".\nCan't find it? Check your spam folder."),
+                          TextSpan(
+                            text: tr(".\nCan't find it? Check your spam folder.", '.\nمش لاقيه؟ بص في الـ Spam.'),
+                          ),
                         ],
                       ),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 15, color: grey, height: 1.45),
                     ),
                     const SizedBox(height: 14),
-                    const Chip2(
-                      'Link active for 15 minutes',
+                    Chip2(
+                      tr('Link active for 15 minutes', 'اللينك شغال 15 دقيقة'),
                       color: Color(0xFF1B5FA8),
                       background: Color(0xFFE3F0FD),
                       icon: Icons.schedule_rounded,
                     ),
                     const Spacer(flex: 2),
-                    BigButton('Open email app', icon: Icons.mail_outline_rounded, onTap: _openMail),
+                    BigButton(tr('Open email app', 'افتح الإيميل'), icon: Icons.mail_outline_rounded, onTap: _openMail),
                     const SizedBox(height: 12),
-                    BigButton('Back to Log In', outlined: true, onTap: _toLogin),
+                    BigButton(tr('Back to Log In', 'ارجع للدخول'), outlined: true, onTap: _toLogin),
                     const SizedBox(height: 14),
                     SizedBox(
                       height: 36,
                       child: wait > 0
                           ? Center(
                               child: Text(
-                                "Didn't get it? Resend in ${_mmss(wait)}",
+                                tr("Didn't get it? Resend in ${_mmss(wait)}", 'موصلكش؟ ابعت تاني بعد ${_mmss(wait)}'),
                                 style: const TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
                               ),
                             )
                           : Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Text(
-                                  "Didn't get it?",
+                                Text(
+                                  tr("Didn't get it?", 'موصلكش؟'),
                                   style: TextStyle(fontSize: 14, color: grey, fontWeight: FontWeight.w600),
                                 ),
                                 sending
                                     ? const Padding(
-                                        padding: EdgeInsets.only(left: 10),
+                                        padding: EdgeInsetsDirectional.only(start: 10),
                                         child: SizedBox(
                                           width: 16,
                                           height: 16,
                                           child: CircularProgressIndicator(strokeWidth: 2),
                                         ),
                                       )
-                                    : _Link('Resend', _resend),
+                                    : _Link(tr('Resend', 'ابعت تاني'), _resend),
                               ],
                             ),
                     ),
@@ -777,21 +827,24 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Create a new password',
+                            Text(
+                              tr('Create a new password', 'اعمل كلمة سر جديدة'),
                               style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: navy),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               email == null
-                                  ? 'Make it strong and easy for you to remember.'
-                                  : 'For $email. Make it strong and easy for you to remember.',
+                                  ? tr('Make it strong and easy for you to remember.', 'خليها قوية وسهلة تفتكرها.')
+                                  : tr(
+                                      'For $email. Make it strong and easy for you to remember.',
+                                      'لـ $email. خليها قوية وسهلة تفتكرها.',
+                                    ),
                               style: const TextStyle(fontSize: 15, color: grey, height: 1.4),
                             ),
                             const SizedBox(height: 22),
                             if (problem != null) _Banner('⚠️', red, const Color(0xFFFDE3E3), [TextSpan(text: problem)]),
                             Field(
-                              'New password',
+                              tr('New password', 'كلمة السر الجديدة'),
                               password,
                               obscure: hide1,
                               onEye: () => setState(() => hide1 = !hide1),
@@ -800,7 +853,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                             ),
                             PasswordStrength(password),
                             Field(
-                              'Confirm password',
+                              tr('Confirm password', 'أكّد كلمة السر'),
                               confirm,
                               obscure: hide2,
                               onEye: () => setState(() => hide2 = !hide2),
@@ -813,15 +866,19 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
                               child: Column(
                                 children: [
-                                  _rule('At least 8 characters', _long),
-                                  _rule('Has a letter and a number', _mixed),
-                                  _rule('Both passwords match', _same),
+                                  _rule(tr('At least 8 characters', '8 حروف على الأقل'), _long),
+                                  _rule(tr('Has a letter and a number', 'فيها حرف ورقم'), _mixed),
+                                  _rule(tr('Both passwords match', 'الاتنين زي بعض'), _same),
                                 ],
                               ),
                             ),
                             const Spacer(),
                             const SizedBox(height: 20),
-                            BigButton('Save password', busy: busy, onTap: _long && _mixed && _same ? _save : null),
+                            BigButton(
+                              tr('Save password', 'احفظ كلمة السر'),
+                              busy: busy,
+                              onTap: _long && _mixed && _same ? _save : null,
+                            ),
                           ],
                         ),
                       ),
@@ -921,15 +978,18 @@ class LinkExpiredScreen extends StatelessWidget {
     if (used) {
       return _EndScreen(
         sticker: 'assets/icons/ic_success.png',
-        title: 'This link was already used',
-        text: 'Your password was changed with it.\nLog in with your new password.',
-        small: 'Asked for a newer link? Use the newest email.',
+        title: tr('This link was already used', 'اللينك ده اتستخدم قبل كده'),
+        text: tr(
+          'Your password was changed with it.\nLog in with your new password.',
+          'كلمة السر اتغيّرت بيه.\nادخل بكلمة السر الجديدة.',
+        ),
+        small: tr('Asked for a newer link? Use the newest email.', 'طلبت لينك أحدث؟ استخدم آخر إيميل.'),
         onBack: toLogin,
         buttons: [
-          BigButton('Log In', onTap: toLogin),
+          BigButton(tr('Log In', 'دخول'), onTap: toLogin),
           const SizedBox(height: 12),
           BigButton(
-            'Send a new link',
+            tr('Send a new link', 'ابعت لينك جديد'),
             outlined: true,
             onTap: () => Navigator.of(
               context,
@@ -940,17 +1000,20 @@ class LinkExpiredScreen extends StatelessWidget {
     }
     return _EndScreen(
       sticker: 'assets/icons/ic_hourglass.png',
-      title: 'This link has expired',
-      text: 'Reset links work for 15 minutes and only once.\nAsk for a new one.',
+      title: tr('This link has expired', 'اللينك ده خلص وقته'),
+      text: tr(
+        'Reset links work for 15 minutes and only once.\nAsk for a new one.',
+        'لينك تغيير كلمة السر شغال 15 دقيقة ومرة واحدة بس.\nاطلب واحد جديد.',
+      ),
       onBack: toLogin,
       buttons: [
         BigButton(
-          'Send a new link',
+          tr('Send a new link', 'ابعت لينك جديد'),
           onTap: () => Navigator.of(context)
               .pushAndRemoveUntil(MaterialPageRoute(builder: (_) => ForgotPasswordScreen(email: email)), (_) => false),
         ),
         const SizedBox(height: 12),
-        BigButton('Back to Log In', outlined: true, onTap: toLogin),
+        BigButton(tr('Back to Log In', 'ارجع للدخول'), outlined: true, onTap: toLogin),
       ],
     );
   }
@@ -965,12 +1028,12 @@ class PasswordChangedScreen extends StatelessWidget {
     void toLogin() => goTo(context, LoginScreen(email: email));
     return _EndScreen(
       sticker: 'assets/icons/ic_success.png',
-      title: 'Password changed',
-      text: 'Log in with your new password.',
-      small: 'You were logged out on your other phones.',
+      title: tr('Password changed', 'كلمة السر اتغيّرت'),
+      text: tr('Log in with your new password.', 'ادخل بكلمة السر الجديدة.'),
+      small: tr('You were logged out on your other phones.', 'خرجناك من الحساب على تليفوناتك التانية.'),
       backArrow: false, // the reset link is used up
       onBack: toLogin,
-      buttons: [BigButton('Log In', onTap: toLogin)],
+      buttons: [BigButton(tr('Log In', 'دخول'), onTap: toLogin)],
     );
   }
 }

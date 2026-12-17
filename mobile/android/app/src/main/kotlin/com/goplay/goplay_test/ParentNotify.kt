@@ -27,10 +27,11 @@ object ParentNotify {
 
     @Volatile var foreground = false // MainActivity sets it in onResume / onPause
 
-    private fun channels(nm: NotificationManager) {
+    private fun channels(c: Context, nm: NotificationManager) {
+        val ar = com.goplay.lock.Prefs.get(c).ar()
         nm.deleteNotificationChannel("goplay_parent")
         if (nm.getNotificationChannel(CH) == null)
-            nm.createNotificationChannel(NotificationChannel(CH, "About your children", NotificationManager.IMPORTANCE_HIGH).apply {
+            nm.createNotificationChannel(NotificationChannel(CH, if (ar) "عن ولادك" else "About your children", NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 250, 120, 250)
                 setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
@@ -39,13 +40,13 @@ object ParentNotify {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             })
         if (nm.getNotificationChannel(CH_QUIET) == null)
-            nm.createNotificationChannel(NotificationChannel(CH_QUIET, "About your children (while GoPlay is open)",
+            nm.createNotificationChannel(NotificationChannel(CH_QUIET, if (ar) "عن ولادك (وGoPlay مفتوح)" else "About your children (while GoPlay is open)",
                 NotificationManager.IMPORTANCE_LOW))
     }
 
     fun show(c: Context, id: String, title: String, text: String, alert: Boolean) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        channels(nm)
+        channels(c, nm)
         val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
             PendingIntent.getActivity(c, 2, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }

@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../setup.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../lang.dart';
 
 class LockScreen extends StatefulWidget {
   /// Shown inside GoPlay (the child opened the app while locked). Same look.
@@ -48,9 +49,22 @@ class _LockScreenState extends State<LockScreen> {
   void initState() {
     super.initState();
     GoplayLock.state().then((v) => mounted ? setState(() => s = v) : null);
+    _lang();
     sub = GoplayLock.events().listen((e) {
-      if (e['type'] == 'state' && mounted) setState(() => s = Map<String, dynamic>.from(e));
+      if (e['type'] == 'state' && mounted) {
+        setState(() => s = Map<String, dynamic>.from(e));
+        _lang();
+      }
     });
+  }
+
+  /// The lock screen keeps running in its own engine: the language may have changed in the app since.
+  void _lang() {
+    GoplayLock.language().then((c) {
+      if (c == Lang.code) return;
+      Lang.notifier.value = c;
+      Lang.redrawAll(); // every text at once
+    }, onError: (_) {});
   }
 
   @override
@@ -59,7 +73,7 @@ class _LockScreenState extends State<LockScreen> {
     super.dispose();
   }
 
-  String get who => (s['kidsCallMe'] as String?) ?? 'Mum';
+  String get who => known((s['kidsCallMe'] as String?) ?? 'Mum');
   String get name => ((s['childName'] as String?) ?? '').split(' ').first;
   String? get character => s['character'] as String?;
   Color get heroColor => heroes[character]?.$3 ?? const Color(0xFF7B8CF6);
@@ -67,42 +81,47 @@ class _LockScreenState extends State<LockScreen> {
   _Look get look {
     final until = s['until'] is int ? s['until'] as int : null;
     return switch (s['state'] as String?) {
-      'TIME_UP' => const _Look(
+      'TIME_UP' => _Look(
         mood: 'star',
         night: false,
-        chip: "⏳  Time's up",
-        title: "That's all for today",
-        line: 'Great job! Your phone rests until tomorrow.',
+        chip: tr("⏳  Time's up", '⏳  الوقت خلص'),
+        title: tr("That's all for today", 'كده خلاص النهارده'),
+        line: tr('Great job! Your phone rests until tomorrow.', 'برافو عليك! تليفونك هيرتاح لحد بكرة.'),
         ideas: _day,
       ),
       'SCHEDULE' => _Look(
         mood: 'sleep',
         night: true,
-        chip: '🌙  ${s['name'] ?? 'Quiet time'}',
-        title: name.isEmpty ? 'Sleep well!' : 'Sleep well, $name!',
-        line: 'Your phone is resting too.',
-        ideas: const ['📖 A bedtime story', '🧸 Cuddle time', '🦷 Brush your teeth', '💭 Sweet dreams'],
+        chip: '🌙  ${known(s['name'] as String? ?? tr('Quiet time', 'وقت راحة'))}',
+        title: name.isEmpty ? tr('Sleep well!', 'تصبح على خير!') : tr('Sleep well, $name!', 'تصبح على خير يا $name!'),
+        line: tr('Your phone is resting too.', 'تليفونك بيرتاح هو كمان.'),
+        ideas: [
+          tr('📖 A bedtime story', '📖 حدوتة قبل النوم'),
+          tr('🧸 Cuddle time', '🧸 وقت حضن'),
+          tr('🦷 Brush your teeth', '🦷 اغسل سنانك'),
+          tr('💭 Sweet dreams', '💭 أحلام سعيدة'),
+        ],
       ),
       _ => _Look(
         mood: s['state'] == 'MANUAL' ? 'pause' : 'break', // the parent paused it: the hero holds a pause sign
         night: false,
-        chip: '⏸  Phone break',
-        title: 'Time for a little break',
+        chip: tr('⏸  Phone break', '⏸  استراحة من التليفون'),
+        title: tr('Time for a little break', 'وقت استراحة صغيرة'),
         line: until == null
-            ? '$who paused your phone. It opens when $who says so.'
-            : '$who paused your phone for a while.',
+            ? tr('$who paused your phone. It opens when $who says so.', '$who وقّف تليفونك. هيفتح لما $who يقول.')
+            : tr('$who paused your phone for a while.', '$who وقّف تليفونك شوية.'),
         ideas: _day,
       ),
     };
   }
 
-  static const _day = [
-    '🎨 Draw your hero',
-    '📚 Read a story',
-    '⚽ Play outside',
-    '🧱 Build something',
-    '🧩 Do a puzzle',
-    '🌱 Water a plant',
+  static List<String> get _day => [
+    tr('🎨 Draw your hero', '🎨 ارسم بطلك'),
+    tr('📚 Read a story', '📚 اقرا حدوتة'),
+    tr('⚽ Play outside', '⚽ العب برّه'),
+    tr('🧱 Build something', '🧱 ابني حاجة'),
+    tr('🧩 Do a puzzle', '🧩 حل بازل'),
+    tr('🌱 Water a plant', '🌱 اسقي زرعة'),
   ];
 
   @override
@@ -348,7 +367,7 @@ class _TimeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = night ? Colors.white : navy;
-    final label = until == null ? 'Opens' : 'Opens in';
+    final label = until == null ? tr('Opens', 'هيفتح') : tr('Opens in', 'هيفتح بعد');
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(horizontal: 18 * k, vertical: 12 * k),
@@ -375,7 +394,7 @@ class _TimeCard extends StatelessWidget {
             _Countdown(until!, size: 28 * k, color: ink)
           else
             Text(
-              timeUp ? 'Tomorrow' : 'When $who says',
+              timeUp ? tr('Tomorrow', 'بكرة') : tr('When $who says', 'لما $who يقول'),
               style: TextStyle(fontSize: 17 * k, fontWeight: FontWeight.w900, color: ink),
             ),
         ],
@@ -422,7 +441,7 @@ class _IdeasState extends State<_Ideas> {
     return Column(
       children: [
         Text(
-          night ? 'Before you sleep' : 'Ideas for now',
+          night ? tr('Before you sleep', 'قبل ما تنام') : tr('Ideas for now', 'أفكار دلوقتي'),
           style: TextStyle(
             fontSize: 13.5 * k,
             fontWeight: FontWeight.w800,
@@ -511,11 +530,18 @@ class _Buttons extends StatelessWidget {
       children: [
         // no number saved by the parent yet: only Emergency (never a dialer with a random number)
         if (phone != null && phone!.isNotEmpty) ...[
-          button('Call $who', Icons.call_rounded, blue, Colors.white, null, () => GoplayLock.dial(phone)),
+          button(
+            tr('Call $who', 'كلّم $who'),
+            Icons.call_rounded,
+            blue,
+            Colors.white,
+            null,
+            () => GoplayLock.dial(phone),
+          ),
           SizedBox(width: 12 * k),
         ],
         button(
-          'Emergency',
+          tr('Emergency', 'طوارئ'),
           Icons.emergency_rounded,
           night ? const Color(0x14FFFFFF) : Colors.white,
           night ? const Color(0xFFFF8A80) : red,
