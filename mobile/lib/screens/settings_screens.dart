@@ -638,29 +638,50 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 }
 
 // ---------------------------------------------------------------------------
-// P-28 Change Parent PIN: current → new → again
+// P-28 Change Parent PIN: the current PIN is checked by the server first → then the new PIN → the same PIN
+// again → "Your PIN is updated!". A page for each step; Back goes one step back.
 // ---------------------------------------------------------------------------
 
 class ChangePinScreen extends StatefulWidget {
-  const ChangePinScreen({super.key});
+  final int startAt; // only the tests open another step than the first
+  const ChangePinScreen({super.key, this.startAt = 0});
   @override
   State<ChangePinScreen> createState() => _ChangePinScreenState();
 }
 
 class _ChangePinScreenState extends State<ChangePinScreen> {
-  int step = 0; // 0 current · 1 new · 2 again
+  late int step = widget.startAt; // 0 current · 1 new · 2 confirm · 3 updated
   String pin = '', current = '', fresh = '';
   bool wrong = false, busy = false;
   String? message;
+  DateTime? lockedUntil; // 3 wrong tries: wait a minute (the server's rule)
+  Timer? tick;
 
-  String get title => switch (step) {
-    0 => tr('Your current PIN', 'الـ PIN الحالي'),
-    1 => tr('A new PIN', 'PIN جديد'),
-    _ => tr('The new PIN again', 'الـ PIN الجديد تاني'),
+  int get _wait => lockedUntil == null ? 0 : lockedUntil!.difference(DateTime.now()).inSeconds.clamp(0, 9999);
+
+  @override
+  void dispose() {
+    tick?.cancel();
+    super.dispose();
+  }
+
+  (String title, String text) get _words => switch (step) {
+    0 => (
+      tr('Enter your current PIN', 'اكتب الـ PIN الحالي'),
+      tr("First, let's make sure it's you.", 'الأول نتأكد إن ده إنت.'),
+    ),
+    1 => (
+      tr('Create a new PIN', 'اختار PIN جديد'),
+      tr("4 digits your kids can't guess.", '4 أرقام ولادك ميعرفوش يخمّنوهم.'),
+    ),
+    _ => (
+      tr('Confirm your new PIN', 'أكّد الـ PIN الجديد'),
+      tr('Type the same 4 digits again.', 'اكتب نفس الـ 4 أرقام تاني.'),
+    ),
   };
 
   void _digit(String d) {
-    if (pin.length >= 4 || wrong || busy) return;
+    if (pin.length >= 4 || wrong || busy || _wait > 0) return;
     setState(() {
       pin += d;
       message = null;
@@ -673,9 +694,20 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
     setState(() => pin = pin.substring(0, pin.length - 1));
   }
 
-  void _fail(String text, {int backTo = -1}) {
+  void _go(int to) => setState(() {
+    step = to;
+    pin = '';
+    busy = wrong = false;
+    message = null;
+  });
+
+  void _back() => step == 2 ? _go(1) : Navigator.of(context).pop();
+
+  /// Red dots for a moment, then the dots clear and the parent types again on the same step.
+  void _fail(String text) {
     HapticFeedback.heavyImpact();
     setState(() {
+      busy = false;
       wrong = true;
       message = text;
     });
@@ -684,72 +716,156 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
       setState(() {
         wrong = false;
         pin = '';
-        if (backTo >= 0) step = backTo;
+      });
+    });
+  }
+
+  void _lock(int sec) {
+    HapticFeedback.heavyImpact();
+    setState(() {
+      busy = false;
+      pin = '';
+      lockedUntil = DateTime.now().add(Duration(seconds: sec));
+    });
+    tick?.cancel();
+    tick = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      setState(() {
+        if (_wait == 0) {
+          t.cancel();
+          lockedUntil = null;
+        }
       });
     });
   }
 
   Future<void> _full() async {
     switch (step) {
-      case 0:
-        current = pin;
-        setState(() {
-          step = 1;
-          pin = '';
-        });
+      case 0: // the server checks it now, so a wrong PIN is said here and not at the end
+        setState(() => busy = true);
+        try {
+          await Api.verifyPin(pin);
+          current = pin;
+          if (mounted) _go(1);
+        } on ApiError catch (e) {
+          if (!mounted) return;
+          if (e.code == 'PIN_LOCKED') return _lock(e.retryAfterSec);
+          _fail(
+            e.code == 'PIN_WRONG'
+                ? tr("That's not your current PIN. Try again.", 'ده مش الـ PIN الحالي. جرّب تاني.')
+                : e.friendly,
+          );
+        }
       case 1:
         if (isWeakPin(pin)) return _fail(tr('Choose a PIN that is harder to guess', 'اختار رقم صعب حد يخمّنه'));
-        if (pin == current) return _fail(tr('Use a new PIN', 'اختار PIN جديد'));
-        fresh = pin;
-        setState(() {
-          step = 2;
-          pin = '';
-        });
-      default:
-        if (pin != fresh) {
-          return _fail(tr("The PINs don't match. Try again.", 'الرقمين مش زي بعض. جرّب تاني.'), backTo: 1);
+        if (pin == current) {
+          return _fail(tr('This is your current PIN. Choose a new one.', 'ده الـ PIN الحالي. اختار واحد جديد.'));
         }
+        fresh = pin;
+        _go(2);
+      case 2:
+        if (pin != fresh) return _fail(tr("The PINs don't match. Type it again.", 'الرقمين مش زي بعض. اكتبه تاني.'));
         setState(() => busy = true);
         try {
           await Api.changePin(current, fresh);
           HapticFeedback.lightImpact();
-          if (!mounted) return;
-          toast(context, tr('Parent PIN changed ✓', 'الـ PIN اتغيّر ✓'), above: 16);
-          Navigator.of(context).pop();
+          if (mounted) _go(3);
         } on ApiError catch (e) {
           if (!mounted) return;
-          busy = false;
-          _fail(e.code == 'WRONG_PIN' ? tr('The current PIN is wrong', 'الـ PIN الحالي غلط') : e.friendly, backTo: 0);
+          if (e.code == 'WRONG_PIN') _go(0); // changed from another phone meanwhile
+          _fail(e.code == 'WRONG_PIN' ? tr('The current PIN is wrong', 'الـ PIN الحالي غلط') : e.friendly);
         }
     }
   }
 
+  Future<void> _forgot() async {
+    final ok = await Navigator.of(context).push<bool>(fadeRoute(const ForgotPinScreen()));
+    if (ok == true && mounted) _go(3);
+  }
+
+  Widget _updated() => FillScroll(
+    padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
+    child: Column(
+      children: [
+        const Spacer(),
+        const PopIn(child: Sticker('assets/icons/ic_success.png', size: 130)),
+        const SizedBox(height: 18),
+        Text(
+          tr('Your PIN is updated!', 'الـ PIN اتغيّر!'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: navy),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr(
+            "Use the new PIN from now on, here and on your child's phone. The old one doesn't work any more.",
+            'من دلوقتي استخدم الـ PIN الجديد، هنا وعلى تليفون طفلك. القديم مبقاش شغال.',
+          ),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 15.5, color: grey, height: 1.4),
+        ),
+        const Spacer(flex: 2),
+        BigButton(tr('Done', 'تمام'), onTap: () => Navigator.of(context).pop()),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final header = <Widget>[
-      const Sticker('assets/icons/ic_goldkey.png', size: 96),
-      const SizedBox(height: 12),
-      AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
-        child: Text(
-          title,
-          key: ValueKey(step),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: navy),
+    final size = MediaQuery.sizeOf(context);
+    final sideways = size.width > size.height; // phone or tablet on its side: words left, number pad right
+    return PopScope(
+      canPop: step != 2, // Android Back on "Confirm" goes to "Create a new PIN", like the arrow
+      onPopInvokedWithResult: (didPop, _) => didPop || busy ? null : _go(1),
+      child: Scaffold(
+        body: SafeArea(
+          child: PhoneWidth(
+            maxWidth: sideways && step < 3 ? 1000 : 560,
+            child: step == 3
+                ? _updated()
+                : Column(
+                    children: [
+                      TopBar(tr('Change Parent PIN', 'غيّر الـ PIN'), onBack: busy ? () {} : _back),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 260),
+                          child: KeyedSubtree(key: ValueKey(step), child: _page(sideways)),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _page(bool sideways) {
+    final (title, text) = _words;
+    final note = _wait > 0
+        ? tr('Too many wrong tries. Wait $_wait s.', 'محاولات كتير غلط. استنى $_wait ثانية.')
+        : message ?? '';
+    final header = <Widget>[
+      Sticker(step == 0 ? 'assets/icons/ic_lock.png' : 'assets/icons/ic_goldkey.png', size: 96),
+      const SizedBox(height: 12),
+      Text(
+        title,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: navy),
       ),
       const SizedBox(height: 6),
       Text(
-        '${step + 1} / 3',
-        style: const TextStyle(color: grey, fontWeight: FontWeight.w800),
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 14.5, color: grey, fontWeight: FontWeight.w600),
       ),
       const SizedBox(height: 22),
       PinDots(pin.length, wrong: wrong, busy: busy),
       SizedBox(
-        height: 40,
+        height: 44,
         child: Center(
           child: Text(
-            message ?? '',
+            note,
             textAlign: TextAlign.center,
             style: const TextStyle(color: red, fontWeight: FontWeight.w700),
           ),
@@ -760,48 +876,29 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
       PinPad(onDigit: _digit, onDelete: _delete), // typing waits while busy (the dots bounce)
       if (step == 0)
         TextButton(
-          onPressed: () async {
-            final ok = await Navigator.of(context).push<bool>(fadeRoute(const ForgotPinScreen()));
-            if (ok != true || !context.mounted) return;
-            toast(context, tr('New PIN saved ✓', 'الـ PIN الجديد اتحفظ ✓'), above: 16);
-            Navigator.of(context).pop();
-          },
+          onPressed: busy ? null : _forgot,
           child: Text(
             tr('Forgot your PIN?', 'نسيت الـ PIN؟'),
             style: const TextStyle(fontWeight: FontWeight.w800, color: blue),
           ),
-        ),
+        )
+      else
+        const SizedBox(height: 48), // the number pad stays in the same place on every step
     ];
-    final size = MediaQuery.sizeOf(context);
-    final sideways = size.width > size.height; // phone or tablet on its side: words left, number pad right
-    return Scaffold(
-      body: SafeArea(
-        child: PhoneWidth(
-          maxWidth: sideways ? 1000 : 560,
-          child: Column(
-            children: [
-              TopBar(tr('Change Parent PIN', 'غيّر الـ PIN'), onBack: () => Navigator.of(context).pop()),
-              Expanded(
-                child: FillScroll(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-                  child: sideways
-                      ? Row(
-                          children: [
-                            Expanded(
-                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: header),
-                            ),
-                            Expanded(
-                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: pad),
-                            ),
-                          ],
-                        )
-                      : Column(children: [const Spacer(), ...header, const Spacer(), ...pad]),
+    return FillScroll(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+      child: sideways
+          ? Row(
+              children: [
+                Expanded(
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: header),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
+                Expanded(
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: pad),
+                ),
+              ],
+            )
+          : Column(children: [const Spacer(), ...header, const Spacer(), ...pad]),
     );
   }
 }
