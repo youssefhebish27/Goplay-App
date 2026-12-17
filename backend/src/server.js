@@ -1,9 +1,10 @@
 import "dotenv/config";
 import { app } from "./app.js";
 import { startDiscovery } from "./lib/discovery.js";
+import { prisma } from "./lib/prisma.js";
 
 const port = process.env.PORT || 5000;
-app.listen(port, (err) => {
+const server = app.listen(port, (err) => {
   if (err) {
     // Express 5 passes listen errors here (for example, the port is already in use).
     console.error(
@@ -15,4 +16,9 @@ app.listen(port, (err) => {
   }
   console.log(`GoPlay API running on http://localhost:${port}`);
   startDiscovery(port); // the phones find this laptop on any Wi-Fi or hotspot
+  prisma.$queryRaw`SELECT 1`.catch(() => {}); // opens the first database connection now, not inside the first request
 });
+
+// -> Keep the apps' connections open between requests (Node closes them after 5 s): no new handshake each time
+server.keepAliveTimeout = 120_000;
+server.headersTimeout = 125_000;

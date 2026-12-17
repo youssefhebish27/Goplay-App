@@ -68,14 +68,18 @@ const pinOf = async (id) => {
 };
 
 export const getParentById = async (id) => view(await findParent(id));
+export const accountView = getParentById; // the "me" inside a log in answer
+
+// -> One phone number = one account. exceptId: the parent who is changing their own number
+export const phoneTaken = async (phone, exceptId) =>
+  Boolean(await prisma.parent.findFirst({ where: { phone, ...(exceptId && { NOT: { id: exceptId } }) }, select: { id: true } }));
 
 export const updateParent = async (id, data) => {
   const me = await prisma.parent.findUnique({ where: { id }, select: { phone: true } });
   if (!me) throw new AppError(404, "PARENT_NOT_FOUND", "Parent not found");
   // -> One phone number = one account (the phone can be added later and changed: it is the number the child calls)
   if (data.phone) {
-    const other = await prisma.parent.findFirst({ where: { phone: data.phone, NOT: { id } }, select: { id: true } });
-    if (other) throw new AppError(409, "PHONE_EXISTS", "This phone number is already used by another account");
+    if (await phoneTaken(data.phone, id)) throw new AppError(409, "PHONE_EXISTS", "This phone number is already used by another account");
   }
   const parent = await prisma.parent.update({ where: { id }, data, select: safeParentSelect });
   // -> The children's phones show the number and the name to call (lock screen): send them a new policy

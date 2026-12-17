@@ -20,7 +20,8 @@ export const register = async (req, res, next) => {
     if (error.message === "EMAIL_EXISTS") {
       return res.status(409).json({ 
         status: "error", 
-        message: "This email is already registered. Please log in." 
+        message: "This email is already registered. Please log in.",
+        error: { code: "EMAIL_EXISTS", message: "This email already has an account." },
       });
     }
     

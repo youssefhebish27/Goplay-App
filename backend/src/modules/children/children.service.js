@@ -17,19 +17,33 @@ export const getOwnChild = async (parentId, childId) => {
 export const listChildren = (parentId) =>
   prisma.child.findMany({ where: { parentId }, select: childFields, orderBy: { createdAt: "asc" } });
 
-// -> A new child always gets its screen rules (default limits, policyVersion 1)
-export const createChild = (parentId, data) =>
-  prisma.child.create({
+// -> What the kids call the parent ("Mum"): one name for all the children. Their phones show it → +1 policy version.
+const saveKidsCallMe = async (parentId, kidsCallMe) => {
+  const changed = await prisma.parent.updateMany({
+    where: { id: parentId, OR: [{ kidsCallMe: null }, { kidsCallMe: { not: kidsCallMe } }] },
+    data: { kidsCallMe },
+  });
+  if (changed.count)
+    await prisma.screenRule.updateMany({ where: { child: { parentId } }, data: { policyVersion: { increment: 1 } } });
+};
+
+const limitsOf = ({ schoolDayLimitMin, weekendLimitMin }) => ({ schoolDayLimitMin, weekendLimitMin });
+
+// -> A new child always gets its screen rules (the limits sent, or the defaults with policyVersion 1 = "not chosen yet")
+export const createChild = async (parentId, data) => {
+  if (data.kidsCallMe !== undefined) await saveKidsCallMe(parentId, data.kidsCallMe);
+  return prisma.child.create({
     data: {
       parentId,
       name: data.name,
       ageGroup: data.ageGroup,
       interests: data.interests ?? [],
       ...(data.character && { character: data.character }),
-      rule: { create: {} },
+      rule: { create: data.rules ? { ...limitsOf(data.rules), policyVersion: 2 } : {} },
     },
     select: childFields,
   });
+};
 
 // -> Delete a child (from Backend B). Its phones, rules and history go with it (cascade); a connected phone is unpaired.
 export const deleteChild = async (parentId, childId) => {
@@ -41,6 +55,7 @@ export const deleteChild = async (parentId, childId) => {
 // -> Edit a child (only the fields sent)
 export const updateChild = async (parentId, childId, data) => {
   await getOwnChild(parentId, childId);
+  if (data.kidsCallMe !== undefined) await saveKidsCallMe(parentId, data.kidsCallMe);
   const child = await prisma.child.update({
     where: { id: childId },
     data: {
@@ -52,11 +67,12 @@ export const updateChild = async (parentId, childId, data) => {
     select: childFields,
   });
   // -> The name and the hero are on the child's phone too: a new policy version makes it show them at once
-  if (data.name !== undefined || data.character !== undefined)
+  //    (the same for new daily limits)
+  if (data.name !== undefined || data.character !== undefined || data.rules)
     await prisma.screenRule.upsert({
       where: { childId },
-      update: { policyVersion: { increment: 1 } },
-      create: { childId, policyVersion: 2 },
+      update: { ...(data.rules && limitsOf(data.rules)), policyVersion: { increment: 1 } },
+      create: { childId, ...(data.rules && limitsOf(data.rules)), policyVersion: 2 },
     });
   return child;
 };

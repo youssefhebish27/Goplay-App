@@ -10,21 +10,31 @@ import { sendMail } from "../../lib/mailer.js";
 import { signParentToken } from "../../middleware/auth.js";
 import { verifyGoogleIdToken } from "../../lib/google.js";
 import { resetPasswordEmail } from "./emails/resetPasswordEmail.js";
+import { accountView, phoneTaken } from "../parents/parents.service.js";
 
 // -> Emails are saved as typed at sign-up, so look them up without caring about capital letters
 const findByEmail = (email) =>
   prisma.parent.findFirst({ where: { email: { equals: email.trim(), mode: "insensitive" } } });
 
+// -> The answer to every log in: the token, the safe user data (never the password or PIN hash), and "me" = the same
+//    as GET /parents/:id, so the app opens the right screen without asking again
+const session = async (user) => {
+  const { passwordHash, pinHash, ...userData } = user;
+  return { user: userData, token: signParentToken(user), me: await accountView(user.id) };
+};
+
 export const registerParent = async (data) => {
   // -> Step 1: Search if the email already exists in the database
-  const existingParent = await prisma.parent.findUnique({
-    where: { email: data.email },
-  });
+  const [existingParent, taken] = await Promise.all([
+    findByEmail(data.email),
+    data.phone ? phoneTaken(data.phone) : false,
+  ]);
 
   // -> Step 2: Stop and throw a custom error if the email is already used
   if (existingParent) {
     throw new Error("EMAIL_EXISTS"); 
   }
+  if (taken) throw new AppError(409, "PHONE_EXISTS", "This phone number is already used by another account");
 
   // -> Step 3: Encrypt the password using bcrypt for security
   const hashedPassword = await hashPassword(data.password);
@@ -35,6 +45,8 @@ export const registerParent = async (data) => {
       name: data.name,
       email: data.email,
       passwordHash: hashedPassword,
+      ...(data.phone && { phone: data.phone }),
+      ...(data.language && { language: data.language }),
     },
     select: {
       id: true,
@@ -42,9 +54,12 @@ export const registerParent = async (data) => {
       email: true,
       createdAt: true,
     },
+  }).catch((e) => {
+    throw e.code === "P2002" ? new Error("EMAIL_EXISTS") : e; // two taps at the same moment: the second one
   });
 
-  return newParent;
+  // -> Step 5: Log the parent in right away: the app needs no second request (and no second slow password check)
+  return { ...newParent, token: signParentToken({ id: newParent.id, passwordHash: hashedPassword }) };
 };
 
 // Description: Database logic for logging in a parent.
@@ -60,14 +75,8 @@ export const loginParent = async (data) => {
     throw new Error("INVALID_CREDENTIALS");
   }
 
-  // -> Step 5: Generate a JWT token valid for 7 days (it stops working if the password changes)
-  const token = signParentToken(user);
-
-  // -> Step 6: Remove the password from the user object for security
-  const { passwordHash, ...userData } = user;
-
-  // -> Step 7: Return the safe user data and the token
-  return { user: userData, token };
+  // -> Step 5: A JWT token valid for 7 days (it stops working if the password changes) + the account
+  return session(user);
 };
 
 // Description: Log in with Google. The ID token is checked with Google first (lib/google.js),
@@ -87,9 +96,7 @@ export const googleAuthParent = async ({ idToken }) => {
     user = await prisma.parent.update({ where: { id: user.id }, data: { googleId: g.googleId } });
   }
 
-  const token = signParentToken(user);
-  const { passwordHash, ...userData } = user;
-  return { user: userData, token };
+  return session(user);
 };
 
 // Description: A fresh 7-day token for a parent who already has a working one.

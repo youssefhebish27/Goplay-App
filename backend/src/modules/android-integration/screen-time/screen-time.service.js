@@ -12,12 +12,17 @@ const LOCK_MINUTES = [30, 60];
 
 const activeLockOf = (lock) => (lock && (!lock.lockedUntil || lock.lockedUntil > new Date()) ? lock : null);
 
+// -> Read first: the rules are always there (made with the child), so this is almost never a write
+const rulesOf = async (childId) =>
+  (await prisma.screenRule.findUnique({ where: { childId } })) ??
+  prisma.screenRule.upsert({ where: { childId }, update: {}, create: { childId } });
+
 // -> Everything the phone needs, in one object (also saved on the phone, so locks work offline)
 export const buildPolicy = async (childId) => {
   const today = cairoDate();
   const day = new Date(today);
   const [rule, schedules, lock, usage, bonus, child] = await Promise.all([
-    prisma.screenRule.upsert({ where: { childId }, update: {}, create: { childId } }),
+    rulesOf(childId),
     prisma.schedule.findMany({ where: { childId, enabled: true }, include: { pauses: { where: { date: day } } } }),
     prisma.manualLock.findUnique({ where: { childId } }),
     prisma.usageDay.findUnique({ where: { childId_date: { childId, date: day } } }),
@@ -68,11 +73,11 @@ export const policyChanged = (childId) =>
 
 // -> P-16 Lock now: 30 / 60 minutes, or null = until the parent unlocks
 export const lockNow = async (parentId, childId, minutes) => {
-  await getOwnChild(parentId, childId);
+  const [, device] = await Promise.all([getOwnChild(parentId, childId), activeDevice(childId)]);
   if (minutes !== null && !LOCK_MINUTES.includes(minutes)) {
     throw new AppError(400, "VALIDATION_ERROR", "minutes must be 30, 60 or null");
   }
-  if (!(await activeDevice(childId))) throw new AppError(409, "NO_DEVICE", "No phone is connected yet");
+  if (!device) throw new AppError(409, "NO_DEVICE", "No phone is connected yet");
 
   const lockedUntil = minutes === null ? null : new Date(Date.now() + minutes * 60_000);
   await prisma.manualLock.upsert({
@@ -81,7 +86,7 @@ export const lockNow = async (parentId, childId, minutes) => {
     create: { childId, lockedUntil },
   });
   await policyChanged(childId);
-  return { lockedUntil, delivered: false };
+  return { lockedUntil, delivered: false, screenTime: await screenTime(parentId, childId) }; // the new state: no second request
 };
 
 // -> P-16b Add time: more minutes for today only (the phone gets it with the next policy)
@@ -97,17 +102,21 @@ export const unlock = async (parentId, childId) => {
   await getOwnChild(parentId, childId);
   const lock = await prisma.manualLock.findUnique({ where: { childId } });
   if (!activeLockOf(lock)) throw new AppError(409, "NOT_LOCKED", "The phone is not locked");
-  await prisma.manualLock.delete({ where: { childId } });
+  await prisma.manualLock.deleteMany({ where: { childId } }); // deleteMany: two quick taps must not crash
   await policyChanged(childId);
+  return screenTime(parentId, childId);
 };
 
 // -> P-15 everything for the screen-time page
-export const screenTime = async (parentId, childId) => {
-  await getOwnChild(parentId, childId);
-  const policy = await buildPolicy(childId);
-  const [rule, schedules, device] = await Promise.all([
-    prisma.screenRule.findUnique({ where: { childId } }),
-    prisma.schedule.findMany({ where: { childId }, include: { pauses: { where: { date: new Date(policy.date) } } } }),
+export const screenTime = async (parentId, childId) => screenTimeOf(await getOwnChild(parentId, childId));
+
+// -> The same for a child already checked (GET /home does it for every child of the parent)
+export const screenTimeOf = async (child) => {
+  const childId = child.id;
+  const [policy, rule, schedules, device] = await Promise.all([
+    buildPolicy(childId),
+    rulesOf(childId),
+    prisma.schedule.findMany({ where: { childId }, include: { pauses: { where: { date: new Date(cairoDate()) } } } }),
     activeDevice(childId),
   ]);
 
@@ -123,6 +132,7 @@ export const screenTime = async (parentId, childId) => {
 
   return {
     childId,
+    child, // name, hero, interests…: the child's page needs one request only
     lockState,
     lockedUntil: policy.manualLock?.until ?? null,
     scheduleName: lockState === "SCHEDULE" ? running.name : null,

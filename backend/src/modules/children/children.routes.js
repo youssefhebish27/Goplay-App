@@ -101,6 +101,8 @@ childrenRoutes.get("/:id", auth("parent"), validate(childIdSchema), ctrl.getOne)
  *               ageGroup: { type: string, enum: [A6_7, A8_9, A10_11, A12_13], example: "A8_9" }
  *               character: { type: string, example: "k1_boy_yellow" }
  *               interests: { type: array, items: { type: string }, example: ["building", "drawing"] }
+ *               kidsCallMe: { type: string, example: "Dad", description: "Optional, with the first setup: what the kids call the parent" }
+ *               rules: { type: object, description: "Optional, with the first setup: the daily limits", properties: { schoolDayLimitMin: { type: integer, example: 180 }, weekendLimitMin: { type: integer, example: 240 } } }
  *     responses:
  *       200:
  *         description: "The child after the change."

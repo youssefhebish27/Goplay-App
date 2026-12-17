@@ -14,8 +14,8 @@ const CODE_MINUTES = 5;
 
 // -> P-11 a new code; older codes of this child stop working
 export const createCode = async (parentId, childId) => {
-  await getOwnChild(parentId, childId);
-  if (await activeDevice(childId)) throw new AppError(409, "DEVICE_ALREADY_PAIRED", "This child already has a phone");
+  const [, device] = await Promise.all([getOwnChild(parentId, childId), activeDevice(childId)]);
+  if (device) throw new AppError(409, "DEVICE_ALREADY_PAIRED", "This child already has a phone");
 
   await prisma.pairingCode.deleteMany({ where: { childId, usedAt: null } });
 
@@ -46,13 +46,17 @@ export const connect = async ({ code, model, androidVersion, fcmToken }) => {
     });
   });
 
+  // -> The parent's screen hears it at once (live) while the child's answer is being made
+  const told = notifyAboutChild(row.childId, "DEVICE_CONNECTED", { model });
   await policyChanged(row.childId);
-  await notifyAboutChild(row.childId, "DEVICE_CONNECTED", { model });
   const [child, policy] = await Promise.all([
     prisma.child.findUnique({ where: { id: row.childId }, select: childFields }),
     buildPolicy(row.childId),
   ]);
-  await prisma.childDevice.update({ where: { id: device.id }, data: { ackedPolicyVersion: policy.version } });
+  await Promise.all([
+    told,
+    prisma.childDevice.update({ where: { id: device.id }, data: { ackedPolicyVersion: policy.version } }),
+  ]);
 
   return { deviceToken: signDeviceToken(device), deviceId: device.id, child, policy };
 };

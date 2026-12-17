@@ -1,9 +1,10 @@
-import { createRewardSchema, updateRewardSchema } from "./rewards.schema.js";
+import { createRewardSchema, saveRewardsSchema, updateRewardSchema } from "./rewards.schema.js";
 import {
   createReward,
   deleteRewardById,
   getAllRewards,
   getRewardById,
+  saveRewards,
   updateRewardById,
 } from "./rewards.service.js";
 
@@ -16,6 +17,16 @@ export async function listRewards(req, res, next) {
   } catch (err) {
     return next(err);
   }
+}
+
+export async function saveShop(req, res) {
+  const parsed = saveRewardsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: { code: "VALIDATION_ERROR", message: "Invalid rewards", details: parsed.error.flatten() },
+    });
+  }
+  return res.json({ data: { ids: await saveRewards(req.user.sub, parsed.data) } });
 }
 
 export async function getReward(req, res, next) {

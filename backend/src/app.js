@@ -11,6 +11,7 @@ import { afterWrites, openStream } from "./lib/live.js";
 import { swaggerSpec } from "./config/swagger.js";
 import { env } from "./config/env.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
+import { homeRoutes } from "./modules/home/home.routes.js";
 import { childrenRoutes } from "./modules/children/children.routes.js";
 import { pairingRoutes } from "./modules/android-integration/pairing/pairing.routes.js";
 import { devicesRoutes } from "./modules/android-integration/devices/devices.routes.js";
@@ -60,6 +61,7 @@ app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.get("/api/v1/live", auth("parent", "device"), openStream);
 app.use(afterWrites); // after each successful change: tell the parent's app and the child's phone at once
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1", homeRoutes);
 app.use("/api/v1/parents", parentsRouter);
 app.use("/api/v1/children", childrenRoutes);
 app.use("/api/v1", pairingRoutes, devicesRoutes, screenTimeRoutes, rulesRoutes, schedulesRoutes); // children/:id/…, child/…, devices/:id

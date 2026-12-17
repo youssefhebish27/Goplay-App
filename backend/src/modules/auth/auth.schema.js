@@ -2,6 +2,7 @@
 // It forces a strong password (letters and numbers) and valid email.
 
 import { z } from "zod";
+import { EGYPT_PHONE } from "../parents/parents.schema.js";
 
 export const registerSchema = z.object({
   body: z.object({
@@ -16,6 +17,10 @@ export const registerSchema = z.object({
       .min(8, "Password must be at least 8 characters")
       .max(72, "Password is too long")
       .regex(/^(?=.*[a-zA-Z])(?=.*\d)/, "Password must contain at least one letter and one number"),
+
+    // -> Optional: saved with the new account, so the app needs one request only
+    phone: z.string().trim().regex(EGYPT_PHONE, "Use an Egyptian mobile number like 01012345678").optional(),
+    language: z.enum(["EN", "AR"]).optional(),
   }),
 });
 // Description: Validation rules for logging in.

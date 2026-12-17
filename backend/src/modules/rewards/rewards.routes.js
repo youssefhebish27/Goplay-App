@@ -6,6 +6,7 @@ import {
   getReward,
   listRewards,
   removeReward,
+  saveShop,
 } from "./rewards.controller.js";
 
 export const rewardsRouter = Router();
@@ -58,9 +59,36 @@ rewardsRouter.use(auth("parent"));
  *     responses:
  *       201:
  *         description: Reward created
+ *   put:
+ *     summary: Save the whole Reward Shop in one request
+ *     description: "save: with an id = change it, without = a new reward. remove: ids to delete. Answers the ids in the same order as save."
+ *     tags: [Rewards]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [save]
+ *             properties:
+ *               save:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   required: [title, points]
+ *                   properties:
+ *                     id: { type: string }
+ *                     title: { type: string, example: "Ice cream trip" }
+ *                     emoji: { type: string, example: "🍨" }
+ *                     points: { type: integer, example: 100 }
+ *               remove: { type: array, items: { type: string } }
+ *     responses:
+ *       200: { description: "{ data: { ids } }" }
  */
 rewardsRouter.get("/", listRewards);
 rewardsRouter.post("/", addReward);
+rewardsRouter.put("/", saveShop);
 
 /**
  * @openapi

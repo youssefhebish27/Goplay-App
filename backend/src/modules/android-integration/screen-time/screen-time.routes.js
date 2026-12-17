@@ -46,7 +46,7 @@ export const screenTimeRoutes = Router();
  *     security: [{ bearerAuth: [] }]
  *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
  *     responses:
- *       204: { description: "Unlocked." }
+ *       200: { description: "Unlocked. The answer is the new screen time (as GET /children/{id}/screen-time)." }
  *       409:
  *         description: "NOT_LOCKED - the phone is not locked"
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

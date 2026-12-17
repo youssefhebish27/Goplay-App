@@ -2,13 +2,12 @@
 
 export const TIMEZONE = "Africa/Cairo";
 
-const parts = (d = new Date()) =>
-  Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short",
-    }).formatToParts(d).map((x) => [x.type, x.value]),
-  );
+// -> Made once: building a formatter is slow, using it is fast
+const cairo = new Intl.DateTimeFormat("en-US", {
+  timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short",
+});
+const parts = (d = new Date()) => Object.fromEntries(cairo.formatToParts(d).map((x) => [x.type, x.value]));
 
 // -> "2026-12-05"
 export const cairoDate = (d = new Date()) => {

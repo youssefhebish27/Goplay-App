@@ -10,12 +10,14 @@ const limit = z
   .max(480, "At most 8 hours")
   .refine((m) => m % 15 === 0, "Use 15-minute steps");
 
+export const limitsSchema = z.object({
+  schoolDayLimitMin: limit,
+  weekendLimitMin: limit, // the app sends the same number when "Different limit on weekends" is off
+});
+
 export const rulesSchema = z.object({
   params: z.object({ id: z.string().uuid("Bad child id") }),
-  body: z.object({
-    schoolDayLimitMin: limit,
-    weekendLimitMin: limit, // the app sends the same number when "Different limit on weekends" is off
-  }),
+  body: limitsSchema,
 });
 
 export const childIdSchema = z.object({

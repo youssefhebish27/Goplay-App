@@ -35,13 +35,15 @@ export const authRoutes = Router();
  *               name: { type: string, example: "Youssef Hebish" }
  *               email: { type: string, example: "youssef@example.com" }
  *               password: { type: string, example: "StrongPass123" }
+ *               phone: { type: string, example: "01012345678", description: "Optional" }
+ *               language: { type: string, enum: [EN, AR], description: "Optional" }
  *     responses:
  *       201: { description: "Account created. Returns the user and the token." }
  *       400:
  *         description: "VALIDATION_ERROR - for example a weak password or a wrong email"
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  *       409:
- *         description: "The email is already used by another account"
+ *         description: "EMAIL_EXISTS or PHONE_EXISTS - already used by another account"
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  */
 // -> First validate the incoming data with Zod, then execute the register controller

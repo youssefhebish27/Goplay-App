@@ -11,8 +11,7 @@ export const addTime = async (req, res) => {
 };
 
 export const unlock = async (req, res) => {
-  await service.unlock(req.user.sub, req.params.id);
-  res.status(204).end();
+  res.json({ data: await service.unlock(req.user.sub, req.params.id) });
 };
 
 export const screenTime = async (req, res) => {
