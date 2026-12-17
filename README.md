@@ -270,10 +270,10 @@ erDiagram
 | Name | |
 |---|---|
 | **Youssef Mohamed Awad Hebish** | Team lead · Backend A · Lock module |
-| **Mennaallah El-Sayed Hussein Mohamed Omar** | Backend B |
+| **Mennatullah Elsayed Hussien Mohamed Omar** | Backend B |
 | **Ali Mohamed Ali Abu Taleb** | |
-| **Nourhan Nader Gomaa Abdel Nabi Alwan** | |
-| **Hagar Mohamed Mahsoub Wahsh** | |
+| **Norhan Nader Gomaa Abdelnaby Elwan** | |
+| **Hager Mahsoub Mohamed Mahsoub** | |
 
 **Supervised by:** Dr. Samah Adel
 
