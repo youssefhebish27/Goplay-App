@@ -104,6 +104,7 @@ Lock the child's phone now, unlock it, and see its state.
 |---|---|:---:|---|
 | `POST` | `/children/{id}/lock` | 🔒 | Lock the child's phone now |
 | `DELETE` | `/children/{id}/lock` | 🔒 | Unlock the child's phone |
+| `POST` | `/children/{id}/open` | 🔒 | Open the child's phone during Bedtime |
 | `GET` | `/children/{id}/screen-time` | 🔒 | The child's screen time today |
 | `POST` | `/children/{id}/bonus` | 🔒 | Add time for today |
 | `POST` | `/child/usage-report` | 🔒 | The phone's own usage records (last days + top apps) |

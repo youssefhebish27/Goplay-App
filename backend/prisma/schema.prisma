@@ -170,6 +170,7 @@ model ScreenRule {
   unlockMinutes      Int     @default(30)
   maxEarnedPerDayMin Int     @default(60)
   policyVersion      Int     @default(1) // +1 on ANY change affecting child phone
+  openUntil          DateTime? // the parent opened the phone during Bedtime (or another schedule) until this time
 
   child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
 }

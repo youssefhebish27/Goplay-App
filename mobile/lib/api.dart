@@ -197,7 +197,8 @@ class Child {
 class ScreenTime {
   final String lockState; // OPEN | TIME_UP | SCHEDULE | MANUAL | NO_PHONE
   final DateTime? lockedUntil;
-  final String? scheduleName, scheduleEnd; // the schedule that locks the phone now, and when it ends ("07:00")
+  final String? scheduleName, scheduleEnd; // the schedule on now (Bedtime), and when it ends ("07:00")
+  final DateTime? openUntil; // the parent opened the phone during that schedule until this time
   final bool delivered; // the child's phone already got the latest change
   final int usedMin, allowedMin, limitMin, extraMin; // extra = earned + added by the parent
   final int schoolDayLimitMin, weekendLimitMin;
@@ -216,14 +217,22 @@ class ScreenTime {
       weekendLimitMin = (j['rules'] as Map?)?['weekendLimitMin'] as int? ?? 180,
       schedules = [for (final x in (j['schedules'] as List? ?? const [])) (x as Map)['name'] as String],
       lockedUntil = j['lockedUntil'] == null ? null : DateTime.parse(j['lockedUntil'] as String).toLocal(),
-      scheduleName = j['scheduleName'] as String?,
-      scheduleEnd = [
-        for (final x in (j['schedules'] as List? ?? const []))
-          if ((x as Map)['activeNow'] == true && x['name'] == j['scheduleName']) x['end'] as String?,
-      ].firstOrNull,
+      openUntil = j['openUntil'] == null ? null : DateTime.parse(j['openUntil'] as String).toLocal(),
+      scheduleName = j['scheduleName'] as String? ?? (j['openUntil'] == null ? null : _activeNow(j)?['name'] as String?),
+      scheduleEnd = _activeNow(j)?['end'] as String?,
       delivered = j['delivered'] == true,
       usedMin = (j['today'] as Map)['usedMin'] as int,
       allowedMin = (j['today'] as Map)['allowedMin'] as int;
+
+  /// The schedule on now: the one the server names, or (opened by the parent) the one that is active.
+  static Map<dynamic, dynamic>? _activeNow(Map<String, dynamic> j) => [
+    for (final x in (j['schedules'] as List? ?? const []))
+      if ((x as Map)['activeNow'] == true && (j['scheduleName'] == null ? j['openUntil'] != null : x['name'] == j['scheduleName']))
+        x,
+  ].firstOrNull;
+
+  /// When this state ends by itself: a timed lock, or the time opened during Bedtime.
+  DateTime? get changesAt => openUntil ?? lockedUntil;
 
   int get leftMin => (allowedMin - usedMin).clamp(0, allowedMin);
 }
@@ -585,6 +594,11 @@ class Api {
   static Future<ScreenTime> lock(String childId, int? minutes) async => ScreenTime.fromJson(
     (await _call('POST', '/children/$childId/lock', {'minutes': minutes}))['data']['screenTime']
         as Map<String, dynamic>,
+  );
+
+  /// Open the phone during Bedtime (or another schedule): 15, 30 or 60 minutes, or null = until it ends
+  static Future<ScreenTime> open(String childId, int? minutes) async => ScreenTime.fromJson(
+    (await _call('POST', '/children/$childId/open', {'minutes': minutes}))['data'] as Map<String, dynamic>,
   );
 
   static Future<ScreenTime> unlock(String childId) async =>

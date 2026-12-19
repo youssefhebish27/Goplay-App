@@ -3,7 +3,7 @@
 import { Router } from "express";
 import { auth } from "../../../middleware/auth.js";
 import { validate } from "../../../middleware/validate.js";
-import { lockSchema, childIdSchema, bonusSchema, usageSchema, usageReportSchema } from "./screen-time.schema.js";
+import { lockSchema, openSchema, childIdSchema, bonusSchema, usageSchema, usageReportSchema } from "./screen-time.schema.js";
 import * as ctrl from "./screen-time.controller.js";
 
 export const screenTimeRoutes = Router();
@@ -53,6 +53,31 @@ export const screenTimeRoutes = Router();
  */
 screenTimeRoutes.post("/children/:id/lock", auth("parent"), validate(lockSchema), ctrl.lock);
 screenTimeRoutes.delete("/children/:id/lock", auth("parent"), validate(childIdSchema), ctrl.unlock);
+
+/**
+ * @swagger
+ * /api/v1/children/{id}/open:
+ *   post:
+ *     summary: Open the child's phone during Bedtime
+ *     description: "While a schedule (Bedtime, School…) keeps the phone locked, the parent can open it for some minutes or until the schedule ends. Then the schedule locks it again. POST /children/{id}/lock ends it earlier."
+ *     tags: [Screen time]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, description: The child's id, schema: { type: string } }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               minutes: { type: integer, nullable: true, example: 60, description: "15, 30 or 60, or null to open until the schedule ends" }
+ *     responses:
+ *       201: { description: "Open. Same answer as GET /children/{id}/screen-time, with openUntil." }
+ *       409:
+ *         description: "NO_DEVICE - the child has no connected phone. NOT_LOCKED - no schedule locks the phone now"
+ *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+ */
+screenTimeRoutes.post("/children/:id/open", auth("parent"), validate(openSchema), ctrl.open);
 
 /**
  * @swagger

@@ -249,6 +249,12 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
   int get allowed => s['allowedMin'] as int? ?? l?.todayLimitMin ?? 0;
   int get limit => s['limitMin'] as int? ?? l?.todayLimitMin ?? 0;
   int? get minutesLeft => s['minutesLeft'] as int?;
+  /// The parent opened the phone during Bedtime until this time.
+  String? get openUntil {
+    final ms = state == 'OPEN' ? s['until'] as int? : null;
+    return ms == null ? null : timeOf(DateTime.fromMillisecondsSinceEpoch(ms));
+  }
+
   int get left => state == 'OPEN' ? (minutesLeft ?? math.max(0, allowed - used)) : 0;
   String get who => known(widget.kid?.callMe ?? s['kidsCallMe'] as String? ?? l!.kidsCallMe);
   String? myHero; // just changed on C-08 (before the next policy sync)
@@ -392,6 +398,9 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
     }
     if (left <= 10) {
       return tr('Only ${hm(left)} left, $first. Finish up soon! ⏰', 'فاضل ${hm(left)} بس يا $first. خلّص قريب! ⏰');
+    }
+    if (openUntil != null) {
+      return tr('$who opened your phone until $openUntil. Have fun! 🎉', '$who فتحلك التليفون لحد $openUntil. استمتع! 🎉');
     }
     return tr(
       'Hi $first! You have ${hm(left)} to play today 🎮',
@@ -589,7 +598,11 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
       crossAxisAlignment: center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
         Text(
-          low ? tr('Almost done!', 'قرّب يخلص!') : tr('Time left today', 'الوقت الفاضل النهارده'),
+          switch (openUntil) {
+            _ when low => tr('Almost done!', 'قرّب يخلص!'),
+            final at? => tr('Open until $at', 'مفتوح لحد $at'),
+            _ => tr('Time left today', 'الوقت الفاضل النهارده'),
+          },
           textAlign: align,
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: low ? const Color(0xFFD9480F) : navy),
         ),
@@ -791,7 +804,7 @@ class _ChildReadyScreenState extends State<ChildReadyScreen> with WidgetsBinding
             _scheduleEmoji(x['name'] as String? ?? ''),
             known(x['name'] as String? ?? tr('Quiet time', 'وقت راحة')),
             '${clockTime(x['start'])} – ${clockTime(x['end'])}',
-            tag: on ? tr('Now', 'دلوقتي') : (next ? tr('in ${hm(a - now)}', 'بعد ${hm(a - now)}') : null),
+            tag: on ? (openUntil == null ? tr('Now', 'دلوقتي') : tr('Opened', 'اتفتح')) : (next ? tr('in ${hm(a - now)}', 'بعد ${hm(a - now)}') : null),
             dim: over,
           );
         }(),

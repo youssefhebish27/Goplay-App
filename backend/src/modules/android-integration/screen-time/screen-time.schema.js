@@ -13,6 +13,12 @@ export const bonusSchema = z.object({
   body: z.object({ minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]) }),
 });
 
+// -> Open during Bedtime: 15, 30 or 60 minutes, or null = until the schedule ends
+export const openSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({ minutes: z.union([z.literal(15), z.literal(30), z.literal(60), z.null()]) }),
+});
+
 export const childIdSchema = z.object({
   params: z.object({ id: z.string().uuid("Bad child id") }),
 });

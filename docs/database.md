@@ -129,7 +129,7 @@ erDiagram
 
 | Table | What it stores |
 |---|---|
-| **ScreenRule** | One row per child: daily limit for school days and weekends, mission settings, and `policyVersion`, which goes up by one on every change so the phone knows to update. |
+| **ScreenRule** | One row per child: daily limit for school days and weekends, mission settings, `openUntil` (the parent opened the phone during Bedtime until this time), and `policyVersion`, which goes up by one on every change so the phone knows to update. |
 | **Schedule** | Quiet times such as Bedtime: name, days, start and end (can cross midnight). |
 | **SchedulePause** | "Skip this schedule today" for one date. |
 | **ManualLock** | The parent's **Lock now**: until a time, or until the parent unlocks. |

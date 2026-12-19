@@ -4,13 +4,24 @@
 import { prisma } from "../../../lib/prisma.js";
 import { toDevice, toParent } from "../../../lib/live.js";
 import { AppError } from "../../../utils/AppError.js";
-import { TIMEZONE, cairoDate, isWeekend, scheduleActiveNow } from "../../../utils/time.js";
+import { TIMEZONE, cairoDate, isWeekend, scheduleActiveNow, scheduleEndsAt } from "../../../utils/time.js";
 import { getOwnChild } from "../../children/children.service.js";
 import { activeDevice, deviceView } from "../devices/devices.service.js";
 
 const LOCK_MINUTES = [30, 60];
 
 const activeLockOf = (lock) => (lock && (!lock.lockedUntil || lock.lockedUntil > new Date()) ? lock : null);
+
+const activeSchedules = (childId) =>
+  prisma.schedule.findMany({ where: { childId, enabled: true }, include: { pauses: { where: { date: new Date(cairoDate()) } } } });
+
+// -> The schedule that keeps the phone locked now (Bedtime …); of two at once, the one that ends last
+const runningOf = (schedules) =>
+  schedules
+    .filter((s) => s.enabled && s.pauses.length === 0 && scheduleActiveNow(s))
+    .sort((a, b) => scheduleEndsAt(b) - scheduleEndsAt(a))[0];
+
+const openUntilOf = (rule) => (rule.openUntil && rule.openUntil > new Date() ? rule.openUntil : null);
 
 // -> Read first: the rules are always there (made with the child), so this is almost never a write
 const rulesOf = async (childId) =>
@@ -44,6 +55,7 @@ export const buildPolicy = async (childId) => {
     schedules: schedules.map((s) => ({
       id: s.id, name: s.name, days: s.days, start: s.start, end: s.end, pausedToday: s.pauses.length > 0,
     })),
+    openUntil: openUntilOf(rule), // during a schedule: the parent opened the phone until this time
     manualLock: activeLock ? { until: activeLock.lockedUntil } : null,
     parent: { kidsCallMe: child.parent.kidsCallMe ?? "Mum", phone: child.parent.phone },
     child: { name: child.name, character: child.character },
@@ -73,10 +85,11 @@ export const policyChanged = (childId) =>
 
 // -> P-16 Lock now: 30 / 60 minutes, or null = until the parent unlocks
 export const lockNow = async (parentId, childId, minutes) => {
-  const [, device, schedules] = await Promise.all([
+  const [, device, schedules, rule] = await Promise.all([
     getOwnChild(parentId, childId),
     activeDevice(childId),
-    prisma.schedule.findMany({ where: { childId, enabled: true }, include: { pauses: { where: { date: new Date(cairoDate()) } } } }),
+    activeSchedules(childId),
+    rulesOf(childId),
   ]);
   if (minutes !== null && !LOCK_MINUTES.includes(minutes)) {
     throw new AppError(400, "VALIDATION_ERROR", "minutes must be 30, 60 or null");
@@ -84,7 +97,13 @@ export const lockNow = async (parentId, childId, minutes) => {
   if (!device) throw new AppError(409, "NO_DEVICE", "No phone is connected yet");
 
   // Bedtime (or another schedule) already keeps the phone locked: a second lock would only replace its screen
-  const running = schedules.find((s) => s.pauses.length === 0 && scheduleActiveNow(s));
+  const running = runningOf(schedules);
+  if (running && openUntilOf(rule)) {
+    // the parent had opened it during Bedtime: locking again means Bedtime is back
+    await prisma.screenRule.update({ where: { childId }, data: { openUntil: null, policyVersion: { increment: 1 } } });
+    toDevice(device.id, "policy", {});
+    return { lockedUntil: null, delivered: false, screenTime: await screenTime(parentId, childId) };
+  }
   if (running) throw new AppError(409, "ALREADY_LOCKED", `The phone is already locked for ${running.name}`);
 
   const lockedUntil = minutes === null ? null : new Date(Date.now() + minutes * 60_000);
@@ -97,6 +116,30 @@ export const lockNow = async (parentId, childId, minutes) => {
   // tell the phone now: it locks while the parent's answer is still being prepared
   toDevice(device.id, "policy", {});
   return { lockedUntil, delivered: false, screenTime: await screenTime(parentId, childId) }; // the new state: no second request
+};
+
+// -> Open the phone during Bedtime (or another schedule): for some minutes, or null = until the schedule ends.
+// The parent said yes, so it opens also when today's time is used up. After that the schedule locks it again.
+export const openNow = async (parentId, childId, minutes) => {
+  const [, device, schedules] = await Promise.all([
+    getOwnChild(parentId, childId),
+    activeDevice(childId),
+    activeSchedules(childId),
+    rulesOf(childId), // makes the rules if they are missing
+  ]);
+  if (!device) throw new AppError(409, "NO_DEVICE", "No phone is connected yet");
+  const running = runningOf(schedules);
+  if (!running) throw new AppError(409, "NOT_LOCKED", "The phone is not locked");
+
+  const end = scheduleEndsAt(running);
+  const asked = minutes === null ? end : new Date(Date.now() + minutes * 60_000);
+  await prisma.manualLock.deleteMany({ where: { childId } }); // "Lock now" would keep it locked
+  await prisma.screenRule.update({
+    where: { childId },
+    data: { openUntil: asked < end ? asked : end, policyVersion: { increment: 1 } },
+  });
+  toDevice(device.id, "policy", {});
+  return screenTime(parentId, childId);
 };
 
 // -> P-16b Add time: more minutes for today only (the phone gets it with the next policy)
@@ -136,13 +179,14 @@ export const screenTimeOf = async (child) => {
 
   const t = policy.today;
   const allowedMin = policy.todayLimitMin + t.earnedMin + t.bonusMin;
-  const running = schedules.find((s) => s.enabled && s.pauses.length === 0 && scheduleActiveNow(s));
+  const running = runningOf(schedules);
+  const openUntil = running && !policy.manualLock ? policy.openUntil : null;
 
   let lockState = "OPEN";
   if (!device) lockState = "NO_PHONE";
   else if (policy.manualLock) lockState = "MANUAL";
-  else if (running) lockState = "SCHEDULE";
-  else if (t.usedMin >= allowedMin) lockState = "TIME_UP";
+  else if (running && !openUntil) lockState = "SCHEDULE";
+  else if (!openUntil && t.usedMin >= allowedMin) lockState = "TIME_UP";
 
   return {
     childId,
@@ -150,6 +194,7 @@ export const screenTimeOf = async (child) => {
     lockState,
     lockedUntil: policy.manualLock?.until ?? null,
     scheduleName: lockState === "SCHEDULE" ? running.name : null,
+    openUntil, // the parent opened the phone during a schedule until this time
     delivered: !!device && device.ackedPolicyVersion >= rule.policyVersion,
     today: { usedMin: t.usedMin, limitMin: policy.todayLimitMin, earnedMin: t.earnedMin, bonusMin: t.bonusMin, allowedMin },
     inUse: !!device && lockState === "OPEN" && usingNow(childId), // the child is on the phone now: the parent's timer runs

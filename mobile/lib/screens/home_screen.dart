@@ -113,7 +113,9 @@ class _HomeScreenState extends State<HomeScreen> with LiveReload {
     if (!quiet) setState(() => error = null);
     try {
       final d = await Api.home();
-      if (mounted && n == _asked) setState(() => _show(d)); // an older answer never replaces a newer one
+      if (!mounted || n != _asked) return; // an older answer never replaces a newer one
+      setState(() => _show(d));
+      reloadAt([for (final k in d.kids) k.$2.changesAt], () => _load(quiet: true));
     } on ApiError catch (e) {
       if (mounted && !quiet) setState(() => error = e.friendly);
     }
@@ -462,7 +464,7 @@ class _ChildCardState extends State<_ChildCard> {
       final until = t.lockedUntil;
       status = tr('🔒 Locked by you', '🔒 إنت قفلته');
       statusColor = red;
-      final at = until == null ? null : clockTime('${until.hour}:${until.minute.toString().padLeft(2, '0')}');
+      final at = until == null ? null : timeOf(until);
       sub = at == null ? tr('Until you unlock it', 'لحد ما تفتحه') : tr('Until $at', 'لحد $at');
       sub = t.delivered
           ? '$sub · ✓ ${tr("$first's phone got it", 'وصل لتليفون $first')}'
@@ -476,7 +478,16 @@ class _ChildCardState extends State<_ChildCard> {
       status = '🌙 ${known(t.scheduleName ?? tr('Quiet time', 'وقت راحة'))}';
       statusColor = purple;
       sub = t.scheduleEnd == null ? null : tr('Opens at ${clockTime(t.scheduleEnd!)}', 'هيفتح ${clockTime(t.scheduleEnd!)}');
-      button = (tr('🔒 Locked', '🔒 مقفول'), () => scheduleLockedInfo(context, c, t), false); // Bedtime stays as it is
+      button = (tr('Unlock', 'افتح'), () => _do(() => openFlow(context, c, t)), false);
+    } else if (t.openUntil != null) {
+      // opened by the parent during Bedtime: open until a time, then Bedtime locks it again
+      final at = timeOf(t.openUntil!), name = known(t.scheduleName ?? tr('Quiet time', 'وقت راحة'));
+      status = tr('● Open until $at', '● مفتوح لحد $at');
+      statusColor = green;
+      sub = t.scheduleEnd != null && clockTime(t.scheduleEnd!) == at
+          ? tr('🌙 You opened it for all of $name', '🌙 إنت فتحته طول $name')
+          : tr('🌙 Then $name locks it again', '🌙 وبعدها $name هيقفله تاني');
+      button = (tr('🔒 Lock', '🔒 اقفل'), () => _do(() => lockAgainFlow(context, c, t)), false);
     } else {
       status = tr('● Open · ${hm(t.leftMin)} left', '● مفتوح · فاضل ${hm(t.leftMin)}');
       statusColor = green;
@@ -540,7 +551,7 @@ class _ChildCardState extends State<_ChildCard> {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      if (state == 'OPEN' && t.inUse)
+                      if (state == 'OPEN' && t.inUse && t.openUntil == null)
                         LiveUsage(
                           usedMin: t.usedMin,
                           allowedMin: t.allowedMin,

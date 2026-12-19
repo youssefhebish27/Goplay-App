@@ -31,6 +31,12 @@ const toMin = (hhmm) => {
 
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
+// -> When a schedule that is active now ends (the next time the clock says its end)
+export const scheduleEndsAt = (s, d = new Date()) => {
+  const left = (toMin(s.end) - cairoNow(d).minutes + 24 * 60) % (24 * 60);
+  return new Date(Math.floor(d.getTime() / 60_000) * 60_000 + left * 60_000);
+};
+
 // -> Is this schedule locking the phone right now? Handles schedules that cross midnight (21:00 → 07:00).
 export const scheduleActiveNow = (s, d = new Date()) => {
   const { day, minutes } = cairoNow(d);

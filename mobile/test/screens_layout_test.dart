@@ -37,6 +37,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// The child's own phone screens need every permission on (or they go back to C-02).
 var _allOn = false;
+bool _opened = false; // the parent opened the child's phone during Bedtime
 
 Future<void> _fonts() async {
   final f = FontLoader('Nunito');
@@ -86,15 +87,17 @@ void main() {
   });
   final ali = Child('c1', 'Ali', 'AGE_6_8', 'k3_boy_red', const ['drawing']);
   // one child on the phone now, one locked by the parent, one with no phone
+  // 'OPENED' = the parent opened it during Bedtime
   ScreenTime time(String state, {bool phone = true, bool away = false}) => ScreenTime.fromJson({
-    'lockState': state,
+    'lockState': state == 'OPENED' ? 'OPEN' : state,
+    if (state == 'OPENED') 'openUntil': DateTime(2099, 12, 20, 22, 30).toUtc().toIso8601String(),
     'scheduleName': state == 'SCHEDULE' ? 'Bedtime' : null,
-    'inUse': state == 'OPEN' && !away,
+    'inUse': state.startsWith('OPEN') && !away,
     'delivered': true,
     'today': {'usedMin': 64, 'limitMin': 180, 'earnedMin': 0, 'bonusMin': 15, 'allowedMin': 195},
     'rules': {'schoolDayLimitMin': 180, 'weekendLimitMin': 240},
     'schedules': [
-      {'name': 'Bedtime', 'end': '07:00', 'activeNow': state == 'SCHEDULE'},
+      {'name': 'Bedtime', 'end': '07:00', 'activeNow': state == 'SCHEDULE' || state == 'OPENED'},
       {'name': 'School'},
     ],
     'device': phone
@@ -122,6 +125,11 @@ void main() {
     'home_bedtime': () {
       HomeData.ready = HomeData(me, [(ali, time('SCHEDULE'), false)], 0);
       return const HomeScreen(key: ValueKey('home_bedtime'));
+    },
+    'screen_time_opened': () => ScreenTimeScreen(ali, protectionOk: true, time: time('OPENED')),
+    'home_opened': () {
+      HomeData.ready = HomeData(me, [(ali, time('OPENED'), false)], 0);
+      return const HomeScreen(key: ValueKey('home_opened'));
     },
     'screen_time': () => ScreenTimeScreen(ali, protectionOk: true, time: time('OPEN')),
     // every screen a parent or a child meets, first time and every day
@@ -185,6 +193,8 @@ void main() {
     'childmode_shop': () => const ChildReadyScreen.childMode(kid, startTab: 1),
     'child_home': () => const ChildReadyScreen(link),
     'child_time': () => const ChildReadyScreen(link, startTab: 1),
+    'child_home_opened': () => const ChildReadyScreen(link, key: ValueKey('opened')),
+    'child_time_opened': () => const ChildReadyScreen(link, key: ValueKey('opened2'), startTab: 1),
     'child_shop': () => const ChildReadyScreen(link, startTab: 2),
     'my_hero': () => MyHeroScreen(current: 'k1_boy_yellow', save: (_) async {}),
     'settings': () => Scaffold(
@@ -214,7 +224,8 @@ void main() {
             'usedMin': 75,
             'allowedMin': 210,
             'limitMin': 180,
-            'minutesLeft': 135,
+            'minutesLeft': _opened ? 60 : 135,
+            if (_opened) 'until': DateTime(2099, 12, 20, 22, 30).millisecondsSinceEpoch,
             'schedules': [
               {
                 'name': 'School',
@@ -251,6 +262,7 @@ void main() {
         testWidgets('${sc.key} ${sz.key} $lang', (t) async {
           Lang.notifier.value = lang;
           _allOn = sc.key.startsWith('child_');
+          _opened = sc.key.startsWith('child_') && sc.key.endsWith('_opened');
           addTearDown(() => Lang.notifier.value = 'en');
           t.view.physicalSize = sz.value * 2;
           t.view.devicePixelRatio = 2;
@@ -299,6 +311,41 @@ void main() {
     }
   }
 
+  // Bedtime: the parent's button opens the phone; it no longer says "already locked"
+  testWidgets('Unlock during Bedtime asks for how long', (t) async {
+    t.view.physicalSize = const Size(400, 850) * 2;
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final key = GlobalKey();
+    await t.runAsync(() async {
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(theme: theme, home: screens['screen_time_bedtime']!()),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    });
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('Lock Ali'), findsNothing);
+    await t.tap(find.text("🔓 Unlock Ali's phone"));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text("Open Ali's phone during Bedtime"), findsOneWidget);
+    for (final o in ['For 15 minutes', 'For 30 minutes', 'For 1 hour', 'Until Bedtime ends (7:00 AM)']) {
+      expect(find.text(o), findsOneWidget, reason: o);
+    }
+    await t.runAsync(() async {
+      final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 1);
+      final png = await img.toByteData(format: ui.ImageByteFormat.png);
+      File('build/screen_shots/open_sheet.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(png!.buffer.asUint8List());
+    });
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 12));
+  });
+
   // Xiaomi hides the status bar and says there is no camera to avoid: the card must still start below it
   testWidgets('the top card stays below the camera', (t) async {
     t.view.physicalSize = const Size(720, 1600);
@@ -337,25 +384,6 @@ void main() {
     await t.pump(const Duration(seconds: 6));
     await t.pump(const Duration(seconds: 1));
     expect(find.text("Ali's protection is off"), findsNothing);
-  });
-
-  // Bedtime already locks the phone: Lock must not open the Lock sheet (it would replace the Bedtime screen)
-  testWidgets('Lock during Bedtime only says it is already locked', (t) async {
-    t.view.physicalSize = const Size(800, 2600) * 2;
-    t.view.devicePixelRatio = 2;
-    addTearDown(t.view.reset);
-    await t.runAsync(() async {
-      await t.pumpWidget(MaterialApp(theme: theme, home: screens['screen_time_bedtime']!()));
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-    });
-    await t.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining('Lock Ali'), findsNothing);
-    await t.tap(find.text('🌙 Locked for Bedtime'));
-    await t.pump(const Duration(milliseconds: 500));
-    expect(find.text('For 30 minutes'), findsNothing);
-    expect(find.text("Ali's phone is already locked for Bedtime. It opens at 7:00 AM."), findsOneWidget);
-    await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(seconds: 12));
   });
 
   // Switching the language: one frame later nothing on the screen is still in English (and nothing is untranslated).

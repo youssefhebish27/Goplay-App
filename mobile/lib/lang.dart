@@ -95,6 +95,9 @@ String hoursWords(int min) {
   return '${h}h ${m}m';
 }
 
+/// "10:30 PM" of a moment
+String timeOf(DateTime d) => clockTime('${d.hour}:${d.minute.toString().padLeft(2, '0')}');
+
 /// A time of day: "21:00" → "9:00 PM" — Arabic "9:00 م" (ص = morning, م = evening).
 String clockTime(Object? t) {
   final p = '$t'.split(':');

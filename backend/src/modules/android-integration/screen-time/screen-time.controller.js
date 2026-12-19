@@ -6,6 +6,10 @@ export const lock = async (req, res) => {
   res.status(201).json({ data: await service.lockNow(req.user.sub, req.params.id, req.body.minutes) });
 };
 
+export const open = async (req, res) => {
+  res.status(201).json({ data: await service.openNow(req.user.sub, req.params.id, req.body.minutes) });
+};
+
 export const addTime = async (req, res) => {
   res.status(201).json({ data: await service.addTime(req.user.sub, req.params.id, req.body.minutes) });
 };

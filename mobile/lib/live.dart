@@ -116,7 +116,17 @@ class Live {
 /// Call [listenLive] in initState.
 mixin LiveReload<T extends StatefulWidget> on State<T> {
   StreamSubscription<LiveEvent>? _live;
-  Timer? _soon;
+  Timer? _soon, _later;
+
+  /// A timed state (locked for 30 minutes, opened until 10:30 PM) ends by itself: read again right after it.
+  void reloadAt(Iterable<DateTime?> times, Future<void> Function() reload) {
+    _later?.cancel();
+    final left = [for (final t in times) ?t?.difference(DateTime.now())].where((d) => !d.isNegative).toList()..sort();
+    if (left.isEmpty) return;
+    _later = Timer(left.first + const Duration(seconds: 2), () {
+      if (mounted) reload();
+    });
+  }
 
   void listenLive(Future<void> Function() reload, {String? childId}) {
     Live.start();
@@ -132,6 +142,7 @@ mixin LiveReload<T extends StatefulWidget> on State<T> {
   void dispose() {
     _live?.cancel();
     _soon?.cancel();
+    _later?.cancel();
     super.dispose();
   }
 }

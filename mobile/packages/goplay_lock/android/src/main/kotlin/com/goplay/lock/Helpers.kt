@@ -30,7 +30,7 @@ object LockStateHolder {
     }
 
     fun toMap(): Map<String, Any?> = when (val s = state) {
-        is LockState.Open -> mapOf("state" to "OPEN", "minutesLeft" to (if (s.minutesLeft == Int.MAX_VALUE) null else s.minutesLeft))
+        is LockState.Open -> mapOf("state" to "OPEN", "minutesLeft" to (if (s.minutesLeft == Int.MAX_VALUE) null else s.minutesLeft), "until" to s.untilMs)
         is LockState.TimeUp -> mapOf("state" to "TIME_UP", "canEarn" to s.canEarn)
         is LockState.Schedule -> mapOf("state" to "SCHEDULE", "name" to s.name, "until" to s.endsAtMs)
         is LockState.Manual -> mapOf("state" to "MANUAL", "until" to s.untilMs)

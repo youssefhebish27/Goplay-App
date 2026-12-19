@@ -41,14 +41,14 @@ object Warnings {
         if (sp.getString("day", null) != today) sp.edit().clear().putString("day", today).apply()
         val now = Instant.ofEpochMilli(nowMs).atZone(PolicyEngine.CAIRO)
 
-        // 1. the daily time is almost used up
+        // 1. the daily time is almost used up (or the time the parent opened during Bedtime)
         if (state is LockState.Open && state.minutesLeft in 1..5) {
             val left = state.minutesLeft
             val at = if (left <= 1) 1 else 5
             val allowed = p.todayLimitMin + p.earnedMin + p.bonusMin
-            val key = "time_${allowed}_$at"
+            val key = if (state.untilMs != null) "open_${state.untilMs}_$at" else "time_${allowed}_$at"
             // the time would end after midnight: the new day's time starts at 00:00, so no lock comes
-            val crossesMidnight = now.plusMinutes(left.toLong()).toLocalDate() != now.toLocalDate()
+            val crossesMidnight = state.untilMs == null && now.plusMinutes(left.toLong()).toLocalDate() != now.toLocalDate()
             if (!crossesMidnight && !sp.getBoolean(key, false)) {
                 sp.edit().putBoolean(key, true).apply()
                 val rests = now.plusMinutes(left.toLong()).format(HM)

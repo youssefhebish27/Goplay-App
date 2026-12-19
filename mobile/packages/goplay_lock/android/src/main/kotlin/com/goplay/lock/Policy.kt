@@ -33,6 +33,7 @@ data class Policy(
     val schedules: List<ScheduleRule> = emptyList(),
     val manualLock: Boolean = false,
     val manualUntilMs: Long? = null, // null = until the parent unlocks
+    val openUntilMs: Long? = null,  // the parent opened the phone during a schedule (Bedtime) until then
     val parentPhone: String? = null,
     val kidsCallMe: String? = null,
     val childName: String? = null,
@@ -87,6 +88,7 @@ data class Policy(
                 manualLock = ml != null,
                 manualUntilMs = ml?.optString("until")?.takeIf { it.isNotEmpty() && it != "null" }
                     ?.let { Instant.parse(it).toEpochMilli() },
+                openUntilMs = o.optString("openUntil").takeIf { it.isNotEmpty() && it != "null" }?.let { Instant.parse(it).toEpochMilli() },
                 parentPhone = o.optJSONObject("parent")?.optString("phone")?.takeIf { it.isNotEmpty() },
                 kidsCallMe = o.optJSONObject("parent")?.optString("kidsCallMe")?.takeIf { it.isNotEmpty() },
                 childName = o.optJSONObject("child")?.optString("name")?.takeIf { it.isNotEmpty() },
@@ -99,7 +101,8 @@ data class Policy(
 }
 
 sealed class LockState {
-    data class Open(val minutesLeft: Int) : LockState()
+    /** [untilMs]: only when the parent opened the phone during a schedule; then the schedule locks it again. */
+    data class Open(val minutesLeft: Int, val untilMs: Long? = null) : LockState()
     data class TimeUp(val canEarn: Boolean) : LockState()                   // C-05 (false → C-05b)
     data class Schedule(val name: String, val endsAtMs: Long) : LockState() // C-06
     data class Manual(val untilMs: Long?) : LockState()                     // C-06b
@@ -113,11 +116,16 @@ object PolicyEngine {
      * Strongest lock wins: Lock now > Schedule > Time's up (BR-06).
      * Midnight (BR-04) gives a new day's time, so it ends only "Time's up". Inside Bedtime (21:00–07:00)
      * the phone stays locked, and the new day's time waits until Bedtime ends.
+     * The parent can open the phone during a schedule until a time: then it is open, also with no time left today.
      */
     fun decide(p: Policy, nowMs: Long, usedMin: Int): LockState {
         if (p.manualLock && (p.manualUntilMs == null || nowMs < p.manualUntilMs)) return LockState.Manual(p.manualUntilMs)
         val now = Instant.ofEpochMilli(nowMs).atZone(CAIRO)
-        p.schedules.firstOrNull { !it.pausedToday && it.isActive(now) }?.let { return LockState.Schedule(it.name, it.endMs(now)) }
+        p.schedules.firstOrNull { !it.pausedToday && it.isActive(now) }?.let {
+            if (p.openUntilMs != null && nowMs < p.openUntilMs) // rounded up: never "0 minutes left" while it is open
+                return LockState.Open(((p.openUntilMs - nowMs + 59_999) / 60_000).toInt(), p.openUntilMs)
+            return LockState.Schedule(it.name, it.endMs(now))
+        }
         val allowed = p.todayLimitMin + p.earnedMin + p.bonusMin
         if (usedMin >= allowed) return LockState.TimeUp(p.missionsEarnTime && p.earnedMin < p.maxEarnedPerDayMin)
         return LockState.Open(allowed - usedMin)

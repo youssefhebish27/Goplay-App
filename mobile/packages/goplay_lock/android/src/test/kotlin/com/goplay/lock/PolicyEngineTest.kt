@@ -66,6 +66,24 @@ class PolicyEngineTest {
         assertIs<LockState.Open>(at(sundayOnly, "2026-12-21T22:00:00", 0))
     }
 
+    @Test fun openedDuringBedtimeThenBedtimeLocksAgain() {
+        val open = p.copy(openUntilMs = ms("2026-12-20T22:30:00"))
+        // open also with no time left today, and Bedtime is back on the second
+        assertEquals(LockState.Open(60, open.openUntilMs), at(open, "2026-12-20T21:30:00", 30))
+        assertEquals(LockState.Open(1, open.openUntilMs), at(open, "2026-12-20T22:29:59", 30))
+        assertIs<LockState.Schedule>(at(open, "2026-12-20T22:30:00", 30))
+        assertIs<LockState.Manual>(at(open.copy(manualLock = true), "2026-12-20T21:30:00", 30)) // Lock now is stronger
+    }
+
+    @Test fun openedPastMidnightStaysOpenAndGivesNothingAfterBedtime() {
+        val open = p.copy(openUntilMs = ms("2026-12-21T07:00:00"))
+        assertIs<LockState.Open>(at(open, "2026-12-21T00:00:00", 30))
+        assertIs<LockState.Open>(at(open, "2026-12-21T06:59:59", 30))
+        assertIs<LockState.TimeUp>(at(open, "2026-12-21T07:00:00", 30)) // the daily limit counts again
+        val noBedtime = open.copy(schedules = emptyList())
+        assertIs<LockState.TimeUp>(at(noBedtime, "2026-12-21T01:00:00", 30)) // Bedtime deleted: nothing left to open
+    }
+
     @Test fun lockNowGoesOnPastMidnight() {
         val manual = p.copy(schedules = emptyList(), manualLock = true)
         assertIs<LockState.Manual>(at(manual, "2026-12-21T00:00:00", 0))

@@ -50,6 +50,7 @@ class GuardService : Service() {
             val until = when (val s = LockStateHolder.state) {
                 is LockState.Manual -> s.untilMs
                 is LockState.Schedule -> s.endsAtMs
+                is LockState.Open -> s.untilMs // opened during Bedtime: locks again on time too
                 else -> null
             }
             if (until != null) next = next.coerceAtMost((until - TrustedClock.now(Prefs.get(this@GuardService)) + 500).coerceAtLeast(500))

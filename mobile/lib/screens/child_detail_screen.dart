@@ -85,32 +85,51 @@ Future<ScreenTime?> lockFlow(BuildContext context, Child c) async {
     context,
     c.id,
     () => Api.lock(c.id, minutes == -1 ? null : minutes),
-    tr("$first's phone is locked 🔒", 'تليفون $first اتقفل 🔒'),
+    (_) => tr("$first's phone is locked 🔒", 'تليفون $first اتقفل 🔒'),
   );
 }
 
-/// Bedtime (or another schedule) already locks the phone: nothing to lock, so say when it opens by itself.
-Future<ScreenTime?> scheduleLockedInfo(BuildContext context, Child c, ScreenTime t) async {
+/// The phone is locked for Bedtime (or another schedule): the parent can open it for a while, or until the end.
+/// After that the schedule locks it again by itself.
+Future<ScreenTime?> openFlow(BuildContext context, Child c, ScreenTime t) async {
   final first = c.name.split(' ').first;
   final name = known(t.scheduleName ?? tr('Quiet time', 'وقت راحة'));
-  final end = t.scheduleEnd == null ? null : clockTime(t.scheduleEnd!);
-  toast(
-    context,
-    end == null
-        ? tr("$first's phone is already locked for $name.", 'تليفون $first مقفول بالفعل عشان $name.')
-        : tr(
-            "$first's phone is already locked for $name. It opens at $end.",
-            'تليفون $first مقفول بالفعل عشان $name. هيفتح $end.',
-          ),
-    info: true,
-    above: 16,
-  );
-  return null;
+  final end = t.scheduleEnd == null ? '' : ' (${clockTime(t.scheduleEnd!)})';
+  final minutes = await pickOne<int>(context, tr("Open $first's phone during $name", 'افتح تليفون $first في $name'), [
+    (tr('For 15 minutes', 'لمدة 15 دقيقة'), 15, '🌱'),
+    (tr('For 30 minutes', 'لمدة 30 دقيقة'), 30, '⏱️'),
+    (tr('For 1 hour', 'لمدة ساعة'), 60, '⏳'),
+    (tr('Until $name ends$end', 'لحد ما $name يخلص$end'), -1, '🔓'),
+  ]);
+  if (minutes == null || !context.mounted) return null;
+  return _run(context, c.id, () => Api.open(c.id, minutes == -1 ? null : minutes), (now) {
+    if (now.openUntil == null) return tr("$first's phone is open 🔓", 'تليفون $first اتفتح 🔓');
+    final at = timeOf(now.openUntil!);
+    return tr("$first's phone is open until $at 🔓", 'تليفون $first مفتوح لحد $at 🔓');
+  });
 }
 
-Future<ScreenTime?> unlockFlow(BuildContext context, Child c) {
+/// Opened during Bedtime, and the parent locks it again: Bedtime is simply back, so there is nothing to choose.
+Future<ScreenTime?> lockAgainFlow(BuildContext context, Child c, ScreenTime t) {
+  final name = known(t.scheduleName ?? tr('Quiet time', 'وقت راحة'));
+  return _run(context, c.id, () => Api.lock(c.id, null), (_) => tr('Locked again: $name is back on 🔒', 'اتقفل تاني: $name رجع 🔒'));
+}
+
+/// Ends "Lock now". Bedtime or a used-up day can still keep the phone locked: then say so, or offer to open it.
+Future<ScreenTime?> unlockFlow(BuildContext context, Child c) async {
   final first = c.name.split(' ').first;
-  return _run(context, c.id, () => Api.unlock(c.id), tr("$first's phone is open 🔓", 'تليفون $first اتفتح 🔓'));
+  final now = await _run(
+    context,
+    c.id,
+    () => Api.unlock(c.id),
+    (now) => switch (now.lockState) {
+      'SCHEDULE' => null,
+      'TIME_UP' => tr("Your lock is off, but today's time is used up", 'قفلك اتشال، بس وقت النهارده خلص'),
+      _ => tr("$first's phone is open 🔓", 'تليفون $first اتفتح 🔓'),
+    },
+  );
+  if (now?.lockState != 'SCHEDULE' || !context.mounted) return now;
+  return await openFlow(context, c, now!) ?? now;
 }
 
 Future<ScreenTime?> addTimeFlow(BuildContext context, Child c) async {
@@ -125,20 +144,26 @@ Future<ScreenTime?> addTimeFlow(BuildContext context, Child c) async {
     context,
     c.id,
     () => Api.addTime(c.id, minutes),
-    tr('$first got ${hm(minutes)} more ✓', '$first خد ${hm(minutes)} زيادة ✓'),
+    (_) => tr('$first got ${hm(minutes)} more ✓', '$first خد ${hm(minutes)} زيادة ✓'),
   );
 }
 
-Future<ScreenTime?> _run(BuildContext context, String childId, Future<ScreenTime> Function() action, String done) async {
+Future<ScreenTime?> _run(
+  BuildContext context,
+  String childId,
+  Future<ScreenTime> Function() action,
+  String? Function(ScreenTime now) done, // what to say, or null for nothing
+) async {
   try {
     final now = await action();
     HapticFeedback.lightImpact();
-    if (context.mounted) toast(context, done, above: 16);
+    final text = done(now);
+    if (text != null && context.mounted) toast(context, text, above: 16);
     return now;
   } on ApiError catch (e) {
     if (context.mounted) toast(context, e.friendly, error: true, above: 16);
-    if (e.code != 'ALREADY_LOCKED') return null;
-    // the page was old (Bedtime started a moment ago): show the state as it is now
+    if (e.code != 'ALREADY_LOCKED' && e.code != 'NOT_LOCKED') return null;
+    // the page was old (Bedtime started or ended a moment ago): show the state as it is now
     try {
       return await Api.screenTime(childId);
     } on ApiError {
@@ -184,6 +209,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
         c = now.child ?? c;
         device = now.device;
         time = now;
+        reloadAt([now.changesAt], _load);
         childMode = mode;
         loaded = true;
       });
@@ -213,6 +239,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> with LiveReload {
             'TIME_UP' => tr("time's up", 'الوقت خلص'),
             'SCHEDULE' => known(t.scheduleName ?? tr('quiet time', 'وقت راحة')),
             'NO_PHONE' => tr('no phone', 'مفيش تليفون'),
+            _ when t.openUntil != null => tr('open until ${timeOf(t.openUntil!)}', 'مفتوح لحد ${timeOf(t.openUntil!)}'),
             _ => tr('open', 'مفتوح'),
           };
     return Scaffold(
@@ -689,6 +716,7 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
       setState(() {
         t = r[0] as ScreenTime;
         week = r[1] as UsageWeek;
+        reloadAt([t!.changesAt], _load);
       });
     } on ApiError catch (e) {
       if (mounted) toast(context, e.friendly, error: true, above: 16);
@@ -768,6 +796,7 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
     final ok = widget.protectionOk;
     final open = t.lockState == 'OPEN';
     final running = open && t.inUse;
+    final until = t.openUntil; // opened during Bedtime
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
@@ -788,7 +817,15 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
                 children: [
                   Expanded(
                     child: Text(
-                      open ? tr('Time left today', 'الوقت الفاضل النهارده') : tr('Used today', 'اتستخدم النهارده'),
+                      switch (t.lockState) {
+                        'OPEN' when until != null => tr('Open until', 'مفتوح لحد'),
+                        'OPEN' => tr('Time left today', 'الوقت الفاضل النهارده'),
+                        'SCHEDULE' when t.scheduleEnd != null => tr(
+                          '🌙 ${known(t.scheduleName!)} · opens at',
+                          '🌙 ${known(t.scheduleName!)} · هيفتح',
+                        ),
+                        _ => tr('Used today', 'اتستخدم النهارده'),
+                      },
                       style: const TextStyle(fontSize: 14.5, color: grey, fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -805,8 +842,13 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 250),
                 child: Text(
-                  open ? clock(left, seconds: running) : clock(used),
-                  key: ValueKey(open),
+                  switch (t.lockState) {
+                    'OPEN' when until != null => timeOf(until),
+                    'OPEN' => clock(left, seconds: running),
+                    'SCHEDULE' when t.scheduleEnd != null => clockTime(t.scheduleEnd!),
+                    _ => clock(used),
+                  },
+                  key: ValueKey((t.lockState, until)),
                   style: const TextStyle(
                     fontSize: 38,
                     fontWeight: FontWeight.w900,
@@ -936,13 +978,13 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
     final (label, color, Future<ScreenTime?> Function() f) = switch (t.lockState) {
       'MANUAL' => (tr('🔓 Unlock $first\'s phone', '🔓 افتح تليفون $first'), green, () => unlockFlow(context, c)),
       'TIME_UP' => (tr('+ Add time for $first', '+ زوّد وقت لـ $first'), blue, () => addTimeFlow(context, c)),
-      'SCHEDULE' => (
-        tr('🌙 Locked for ${known(t.scheduleName ?? 'quiet time')}', '🌙 مقفول عشان ${known(t.scheduleName ?? 'وقت راحة')}'),
-        const Color(0xFF3B4A7A),
-        () => scheduleLockedInfo(context, c, t),
-      ),
+      'SCHEDULE' => (tr('🔓 Unlock $first\'s phone', '🔓 افتح تليفون $first'), green, () => openFlow(context, c, t)),
       'NO_PHONE' => (tr("Connect $first's phone first", 'اربط تليفون $first الأول'), grey, () async => null),
-      _ => (tr("🔒 Lock $first's phone now", '🔒 اقفل تليفون $first دلوقتي'), purple, () => lockFlow(context, c)),
+      _ => (
+        tr("🔒 Lock $first's phone now", '🔒 اقفل تليفون $first دلوقتي'),
+        purple,
+        () => t.openUntil == null ? lockFlow(context, c) : lockAgainFlow(context, c, t),
+      ),
     };
     return SizedBox(
       height: 60,
