@@ -737,6 +737,9 @@ void showTopNotice(
 
 OverlayEntry? _topNotice;
 
+/// Where the top card may start: below the camera (FullScreen.start reads the phone's own number).
+double cameraLine = 28;
+
 class _TopNotice extends StatefulWidget {
   final String emoji, title, text;
   final bool alert;
@@ -781,18 +784,22 @@ class _TopNoticeState extends State<_TopNotice> with SingleTickerProviderStateMi
   @override
   Widget build(BuildContext context) {
     final color = widget.alert ? red : blue;
+    final mq = MediaQuery.of(context);
+    final top = math.max(cameraLine, math.max(mq.padding.top, mq.viewPadding.top));
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
       child: SafeArea(
+        top: false,
         bottom: false,
+        minimum: EdgeInsets.fromLTRB(12, top + 6, 12, 0),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480), // a centred card on tablets and sideways
             child: SlideTransition(
               position: Tween(
-                begin: const Offset(0, -1.3),
+                begin: const Offset(0, -1.9), // fully above the screen
                 end: Offset.zero,
               ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
               child: GestureDetector(
@@ -809,7 +816,6 @@ class _TopNoticeState extends State<_TopNotice> with SingleTickerProviderStateMi
                   shadowColor: const Color(0x330B1B3F),
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    margin: const EdgeInsets.fromLTRB(0, 0, 0, 0),
                     padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),

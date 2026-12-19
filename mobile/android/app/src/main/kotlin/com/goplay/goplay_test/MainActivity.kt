@@ -65,6 +65,11 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "goplay_test/device").setMethodCallHandler { call, result ->
             when (call.method) {
                 "info" -> result.success(mapOf("model" to "${Build.MANUFACTURER} ${Build.MODEL}", "androidVersion" to Build.VERSION.RELEASE))
+                // The height of the status bar (dp): the camera is inside it, so nothing important goes above this line
+                "statusBar" -> {
+                    val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+                    result.success(if (id > 0) resources.getDimension(id).toDouble() / resources.displayMetrics.density else 0.0)
+                }
                 "openAppSettings" -> {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                     result.success(null)

@@ -267,13 +267,13 @@ erDiagram
 
 ## 👥 Team
 
-| Name | |
+| Name | Role |
 |---|---|
-| **Youssef Mohamed Awad Hebish** | Team lead · Backend A · Lock module |
-| **Mennatullah Elsayed Hussien Mohamed Omar** | Backend B |
-| **Ali Mohamed Ali Abu Taleb** | |
-| **Norhan Nader Gomaa Abdelnaby Elwan** | |
-| **Hager Mahsoub Mohamed Mahsoub** | |
+| **Ali Mohamed Ali Abotaleb** | AI |
+| **Youssef Mohamed Awad Hebish** | Backend |
+| **Mennatullah Elsayed Hussien Mohamed Omar** | Backend |
+| **Norhan Nader Gomaa Abdelnaby Elwan** | Mobile application |
+| **Hager Mahsoub Mohamed Mahsoub** | UI/UX |
 
 **Supervised by:** Dr. Samah Adel
 

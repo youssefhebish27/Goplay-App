@@ -160,8 +160,11 @@ class _LiveUsageState extends State<LiveUsage> {
   DateTime at = DateTime.now();
   Timer? tick;
 
+  /// A phone in use reports every 30 s. Nothing new for 90 s = it stopped without a word: stop counting too.
+  static const _silent = 90;
+
   int get used {
-    final s = base + (widget.running ? DateTime.now().difference(at).inSeconds : 0);
+    final s = base + (widget.running ? DateTime.now().difference(at).inSeconds.clamp(0, _silent) : 0);
     return s.clamp(0, widget.allowedMin * 60);
   }
 

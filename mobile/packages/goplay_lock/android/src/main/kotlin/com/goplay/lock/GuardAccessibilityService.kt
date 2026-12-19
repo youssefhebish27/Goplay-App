@@ -19,6 +19,7 @@ class GuardAccessibilityService : AccessibilityService() {
         Log.i(GuardService.TAG, "accessibility connected")
         Events.emit(mapOf("type" to "permissions")) // the C-02 row turns Done at once
         GuardService.kick(this)
+        Permissions.changed()
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
@@ -52,6 +53,7 @@ class GuardAccessibilityService : AccessibilityService() {
         Log.w(GuardService.TAG, "accessibility turned off")
         Wall.hide()
         instance = null
+        Permissions.changed()
         return super.onUnbind(intent)
     }
 

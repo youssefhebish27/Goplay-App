@@ -43,21 +43,35 @@ export const unpair = async (parentId, deviceId) => {
   await prisma.childDevice.update({ where: { id: d.id }, data: { revokedAt: new Date() } });
 };
 
-// -> The 3 permissions the lock can't work without. "battery" (Keep GoPlay running) is asked once in setup,
+// -> The permissions GoPlay needs: the lock's three, the time warnings, and "can't be removed" (device admin,
+//    which also keeps "Force stop" switched off). "battery" (Keep GoPlay running) is asked once in setup,
 //    but phones like MIUI switch it off again by themselves, and the lock keeps working, so it doesn't count here.
 const REQUIRED = ["accessibility", "usage", "overlay"];
+const ALSO = ["notifications", "admin"]; // optional in the request: an old app may not send them
 
 // -> C-02 / Kotlin: the phone reports its permissions; anything required missing → not protected (BR-19)
 export const reportProtection = async (device, perms) => {
-  const missing = REQUIRED.filter((k) => perms[k] !== true);
+  const missing = [...REQUIRED.filter((k) => perms[k] !== true), ...ALSO.filter((k) => perms[k] === false)];
   const ok = missing.length === 0;
-  const since = ok ? null : (device.protectionOffSince ?? new Date());
-  await prisma.childDevice.update({
-    where: { id: device.id },
-    data: { protectionOk: ok, missingPermissions: missing, protectionOffSince: since, lastSeenAt: new Date() },
-  });
-  // -> Tell the parent only when it changes (not on every report)
-  if (device.protectionOk && !ok) await notifyAboutChild(device.childId, "PROTECTION_OFF", { missing });
+  // The phone can report twice at the same moment (the app and its guard): only the one that really makes the
+  // change tells the parent, so there is never a double notification.
+  for (let before = device, i = 0; i < 3; i++) {
+    const { count } = await prisma.childDevice.updateMany({
+      where: { id: device.id, protectionOk: before.protectionOk, missingPermissions: { equals: before.missingPermissions } },
+      data: {
+        protectionOk: ok, missingPermissions: missing, lastSeenAt: new Date(),
+        protectionOffSince: ok ? null : (before.protectionOffSince ?? new Date()),
+      },
+    });
+    if (count) { device = before; break; }
+    before = await prisma.childDevice.findUnique({ where: { id: device.id } });
+    if (!before) break;
+    device = before;
+  }
+  // -> Tell the parent only what is new (not on every report, and not while the phone is still being set up)
+  const isNew = missing.filter((k) => !device.missingPermissions.includes(k));
+  const settingUp = !device.protectionOk && device.missingPermissions.length === 0;
+  if (isNew.length && !settingUp) await notifyAboutChild(device.childId, "PROTECTION_OFF", { missing: isNew });
   if (!device.protectionOk && ok) await notifyAboutChild(device.childId, "PROTECTION_ON");
   return { protectionOk: ok, missing };
 };

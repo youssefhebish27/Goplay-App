@@ -38,7 +38,7 @@ export const screenTimeRoutes = Router();
  *         description: "VALIDATION_ERROR"
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  *       409:
- *         description: "NO_DEVICE - the child has no connected phone"
+ *         description: "NO_DEVICE - the child has no connected phone. ALREADY_LOCKED - a schedule (Bedtime …) keeps the phone locked now"
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
  *   delete:
  *     summary: Unlock the child's phone

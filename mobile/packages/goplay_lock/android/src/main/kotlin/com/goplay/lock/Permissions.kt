@@ -5,8 +5,11 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
@@ -25,6 +28,32 @@ object Permissions {
             if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)
         }
         runCatching { GuardAccessibilityService.instance?.disableSelf() }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var listener: (() -> Unit)? = null
+    private val tell = Runnable { listener?.invoke() }
+
+    /** Something was switched in Settings: look now, and once more a little later (some phones save it late). */
+    fun changed() {
+        for (ms in longArrayOf(200, 2_000)) main.postDelayed(tell, ms)
+    }
+
+    /**
+     * Android tells us the moment a permission is switched on or off in Settings, also when GoPlay is closed
+     * (the guard keeps the process running): [onChange] sends it to the parent at once. Called once per process.
+     */
+    fun watch(c: Context, onChange: () -> Unit) {
+        listener = onChange
+        val ops = c.getSystemService(AppOpsManager::class.java)
+        for (op in listOf(AppOpsManager.OPSTR_GET_USAGE_STATS, AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, "android:post_notification"))
+            runCatching { ops.startWatchingMode(op, c.packageName) { _, _ -> changed() } }
+        runCatching {
+            c.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false,
+                object : ContentObserver(main) { override fun onChange(self: Boolean) = changed() },
+            )
+        }
     }
 
     fun status(c: Context): Map<String, Boolean> = mapOf(

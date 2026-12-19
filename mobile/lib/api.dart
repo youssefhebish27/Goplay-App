@@ -39,6 +39,7 @@ class ApiError implements Exception {
 
   /// The server's error codes in Arabic (the server only speaks English).
   static const _arabic = {
+    'ALREADY_LOCKED': 'التليفون مقفول بالفعل دلوقتي.',
     'BAD_DATE': 'ينفع النهارده أو امبارح بس.',
     'CATEGORY_NOT_FOUND': 'الاهتمام ده مش موجود.',
     'CHILD_NOT_FOUND': 'الطفل ده مش موجود.',
@@ -196,7 +197,7 @@ class Child {
 class ScreenTime {
   final String lockState; // OPEN | TIME_UP | SCHEDULE | MANUAL | NO_PHONE
   final DateTime? lockedUntil;
-  final String? scheduleName;
+  final String? scheduleName, scheduleEnd; // the schedule that locks the phone now, and when it ends ("07:00")
   final bool delivered; // the child's phone already got the latest change
   final int usedMin, allowedMin, limitMin, extraMin; // extra = earned + added by the parent
   final int schoolDayLimitMin, weekendLimitMin;
@@ -216,6 +217,10 @@ class ScreenTime {
       schedules = [for (final x in (j['schedules'] as List? ?? const [])) (x as Map)['name'] as String],
       lockedUntil = j['lockedUntil'] == null ? null : DateTime.parse(j['lockedUntil'] as String).toLocal(),
       scheduleName = j['scheduleName'] as String?,
+      scheduleEnd = [
+        for (final x in (j['schedules'] as List? ?? const []))
+          if ((x as Map)['activeNow'] == true && x['name'] == j['scheduleName']) x['end'] as String?,
+      ].firstOrNull,
       delivered = j['delivered'] == true,
       usedMin = (j['today'] as Map)['usedMin'] as int,
       allowedMin = (j['today'] as Map)['allowedMin'] as int;

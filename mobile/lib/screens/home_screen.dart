@@ -475,7 +475,8 @@ class _ChildCardState extends State<_ChildCard> {
     } else if (state == 'SCHEDULE') {
       status = '🌙 ${known(t.scheduleName ?? tr('Quiet time', 'وقت راحة'))}';
       statusColor = purple;
-      button = (tr('🔒 Lock', '🔒 اقفل'), () => _do(() => lockFlow(context, c)), false);
+      sub = t.scheduleEnd == null ? null : tr('Opens at ${clockTime(t.scheduleEnd!)}', 'هيفتح ${clockTime(t.scheduleEnd!)}');
+      button = (tr('🔒 Locked', '🔒 مقفول'), () => scheduleLockedInfo(context, c, t), false); // Bedtime stays as it is
     } else {
       status = tr('● Open · ${hm(t.leftMin)} left', '● مفتوح · فاضل ${hm(t.leftMin)}');
       statusColor = green;

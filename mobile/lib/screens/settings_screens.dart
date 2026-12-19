@@ -1332,10 +1332,16 @@ class NoticeCard extends StatelessWidget {
       'PROTECTION_OFF' => (
         '⚠️',
         tr("$who's protection is off", 'حماية $who اتقفلت'),
-        tr(
-          'A permission was turned off on the phone. Turn it on again from the phone.',
-          'في إذن اتقفل على التليفون. شغّله تاني من التليفون.',
-        ),
+        switch (((n.data['missing'] as List?) ?? const []).map((k) => _permission('$k')).join(tr(', ', '، '))) {
+          '' => tr(
+            'A permission was turned off on the phone. Turn it on again from the phone.',
+            'في إذن اتقفل على التليفون. شغّله تاني من التليفون.',
+          ),
+          final off => tr(
+            'Turned off on the phone: $off. Turn it on again from the phone.',
+            'اتقفل على التليفون: $off. شغّله تاني من التليفون.',
+          ),
+        },
       ),
       'PROTECTION_ON' => (
         '🛡️',
@@ -1358,6 +1364,15 @@ class NoticeCard extends StatelessWidget {
       _ => ('🔔', n.type, ''),
     };
   }
+
+  static String _permission(String key) => switch (key) {
+    'accessibility' => tr('Accessibility', 'إمكانية الوصول'),
+    'usage' => tr('Usage access', 'الوصول للاستخدام'),
+    'overlay' => tr('Display over other apps', 'الظهور فوق التطبيقات'),
+    'notifications' => tr('Notifications', 'الإشعارات'),
+    'admin' => tr('Device admin', 'مشرف الجهاز'),
+    _ => tr('a permission', 'إذن'),
+  };
 
   static String ago(DateTime t) {
     final d = DateTime.now().difference(t);

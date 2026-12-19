@@ -1,14 +1,17 @@
 package com.goplay.lock
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import io.flutter.plugin.common.EventChannel
 
@@ -132,12 +135,30 @@ object Notifs {
     }
 }
 
-/** After a restart: start the guard again (the policy is still saved). */
+/** After a restart, an update, or when the phone closed GoPlay: start the guard again (the policy is still saved). */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (i.action != Intent.ACTION_BOOT_COMPLETED) return
-        if (!Prefs.get(c).isActive()) return
-        Log.i(GuardService.TAG, "boot: starting guard")
-        GuardService.start(c)
+        if (i.action !in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, KeepAlive.ACTION)) return
+        if (!Prefs.get(c).isActive()) return // not a child's phone, or disconnected: no next alarm either
+        if (GuardService.instance == null) {
+            Log.i(GuardService.TAG, "${i.action}: starting guard")
+            runCatching { GuardService.start(c) }.onFailure { Log.w(GuardService.TAG, "guard not started: ${it.message}") }
+        }
+        KeepAlive.next(c)
+    }
+}
+
+/**
+ * GoPlay keeps working when the child closes it. Android restarts the guard by itself on most phones; this alarm
+ * is the second way: every 2 minutes (only while the phone is awake, so it costs no battery) "is the guard running?".
+ * Only "Force stop" in Settings ends it, and Android switches that button off while GoPlay is a device admin.
+ */
+object KeepAlive {
+    const val ACTION = "com.goplay.lock.KEEP_ALIVE"
+
+    fun next(c: Context, inMs: Long = 120_000) {
+        val i = PendingIntent.getBroadcast(c, 3, Intent(c, BootReceiver::class.java).setAction(ACTION),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        runCatching { c.getSystemService(AlarmManager::class.java).set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + inMs, i) }
     }
 }

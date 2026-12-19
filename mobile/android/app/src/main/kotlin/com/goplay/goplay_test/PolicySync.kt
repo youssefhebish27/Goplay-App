@@ -5,13 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.os.PowerManager
 import android.util.Log
 import com.goplay.lock.CairoDay
-import com.goplay.lock.Apps
 import com.goplay.lock.Events
-import com.goplay.lock.Foreground
-import com.goplay.lock.LockStateHolder
-import com.goplay.lock.Screen
 import com.goplay.lock.GuardService
 import com.goplay.lock.Notifs
 import com.goplay.lock.Permissions
@@ -44,9 +41,9 @@ object PolicySync {
     private var ticks = 0
     private var lastSent = ""  // "date:minutes" already sent, so nothing is sent twice
     private var lastDate = ""  // after midnight, yesterday's final number is sent once more
-    private var lastProtection = "" // the 3 permissions the lock needs, as last told to the server
+    private var lastProtection = "" // the permissions GoPlay needs, as last told to the server
     // "battery" is asked once in setup; MIUI switches it off again by itself and the lock still works, so no alarm for it
-    private val REQUIRED = listOf("accessibility", "usage", "overlay")
+    private val REQUIRED = listOf("accessibility", "usage", "overlay", "notifications", "admin")
 
     fun start(c: Context) {
         if (started) return
@@ -54,7 +51,27 @@ object PolicySync {
         val ctx = c.applicationContext
         loop.scheduleWithFixedDelay({ runCatching { syncOnce(ctx, periodic = true) }.onFailure { Log.w(TAG, "sync: ${it.message}") } },
             1, EVERY_SEC, TimeUnit.SECONDS)
+        GuardService.onCounting = { now(ctx, "usage") { api, token -> sendUsage(ctx, Prefs.get(ctx), api, token) } }
+        Permissions.watch(ctx) { now(ctx, "protection") { api, token -> checkProtection(ctx, api, token) } }
         Thread({ listen(ctx) }, "goplay-live").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Tell the server now, not at the next check: the child started or stopped (screen off, GoPlay opened, a lock),
+     * or switched a permission in Settings. The phone may fall asleep right after the screen goes off, so it is
+     * kept awake for this one request.
+     */
+    private fun now(ctx: Context, what: String, send: (api: String, token: String) -> Unit) {
+        val prefs = Prefs.get(ctx)
+        val token = prefs.token()?.takeIf { it.isNotEmpty() && prefs.isActive() } ?: return
+        val api = prefs.apiUrl()?.takeIf { it.isNotEmpty() } ?: return
+        val awake = ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "goplay:$what")
+        awake.setReferenceCounted(false)
+        runCatching { awake.acquire(10_000) }
+        side.execute {
+            try { runCatching { send(api, token) }.onFailure { Log.w(TAG, "$what: ${it.message}") } }
+            finally { runCatching { awake.release() } }
+        }
     }
 
     /** Read the policy now (on the sync thread, so two syncs never run at once). */
@@ -123,10 +140,7 @@ object PolicySync {
         val today = CairoDay.of(TrustedClock.now(prefs))
         val days = if (lastDate.isNotEmpty() && lastDate != today) listOf(lastDate, today) else listOf(today)
         lastDate = today
-        // in use right now (screen on, a counted app in front, not locked): the parent's timer runs live
-        val inUse = runCatching {
-            Screen.inUse(ctx) && !LockStateHolder.state.isLocked && !Apps.isExempt(ctx, Foreground.pkg)
-        }.getOrDefault(false)
+        val inUse = GuardService.countingNow // the guard's own answer: the parent's timer runs only while this phone counts
         for (date in days) {
             val min = (prefs.usedMs(date) / 60_000).toInt()
             if ("$date:$min:$inUse" == lastSent && !inUse) continue
@@ -152,7 +166,7 @@ object PolicySync {
     }
 
     /**
-     * Once a minute, even with GoPlay closed: are the 4 required permissions still on?
+     * Every 30 s and the moment one changes, even with GoPlay closed: are the required permissions still on?
      * A change is sent to the server (the parent gets "Protection is off"), and when one is off
      * the child gets a notification that opens GoPlay → C-02 to turn it on again.
      */

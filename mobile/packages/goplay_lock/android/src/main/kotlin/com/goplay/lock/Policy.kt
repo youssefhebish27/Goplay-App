@@ -1,7 +1,9 @@
 package com.goplay.lock
 
 import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -35,12 +37,31 @@ data class Policy(
     val kidsCallMe: String? = null,
     val childName: String? = null,
     val character: String? = null,
+    val schoolDayMin: Int? = null,  // the two daily limits, so a new day can start with no internet
+    val weekendMin: Int? = null,
 ) {
+    /**
+     * The rules for [day]. After midnight, and until the server sends the new day's policy (maybe hours, with no
+     * internet), a new day starts clean: its own limit (school day or weekend), nothing used, and no extra
+     * minutes left over from yesterday. Schedules and "Lock now" go on as they are: midnight never ends them.
+     */
+    fun forDay(day: String): Policy {
+        if (day == date) return this
+        val weekend = LocalDate.parse(day).dayOfWeek.let { it == DayOfWeek.FRIDAY || it == DayOfWeek.SATURDAY } // Egypt
+        return copy(
+            date = day,
+            todayLimitMin = (if (weekend) weekendMin else schoolDayMin) ?: todayLimitMin,
+            usedMinServer = 0, earnedMin = 0, bonusMin = 0,
+            schedules = schedules.map { it.copy(pausedToday = false) },
+        )
+    }
+
     companion object {
         /** Reads the JSON the server sends (GET /child/policy → data). */
         fun parse(s: String): Policy {
             val o = JSONObject(s)
             val today = o.optJSONObject("today") ?: JSONObject()
+            val limits = o.optJSONObject("limits")
             val ml = o.optJSONObject("manualLock")
             val arr = o.optJSONArray("schedules")
             val sch = if (arr == null) emptyList() else (0 until arr.length()).map { arr.getJSONObject(it) }.map {
@@ -70,6 +91,8 @@ data class Policy(
                 kidsCallMe = o.optJSONObject("parent")?.optString("kidsCallMe")?.takeIf { it.isNotEmpty() },
                 childName = o.optJSONObject("child")?.optString("name")?.takeIf { it.isNotEmpty() },
                 character = o.optJSONObject("child")?.optString("character")?.takeIf { it.isNotEmpty() },
+                schoolDayMin = limits?.optInt("schoolDayMin", -1)?.takeIf { it >= 0 },
+                weekendMin = limits?.optInt("weekendMin", -1)?.takeIf { it >= 0 },
             )
         }
     }
@@ -86,7 +109,11 @@ sealed class LockState {
 object PolicyEngine {
     val CAIRO: ZoneId = ZoneId.of("Africa/Cairo")
 
-    /** Strongest lock wins: Lock now > Schedule > Time's up (BR-06). */
+    /**
+     * Strongest lock wins: Lock now > Schedule > Time's up (BR-06).
+     * Midnight (BR-04) gives a new day's time, so it ends only "Time's up". Inside Bedtime (21:00–07:00)
+     * the phone stays locked, and the new day's time waits until Bedtime ends.
+     */
     fun decide(p: Policy, nowMs: Long, usedMin: Int): LockState {
         if (p.manualLock && (p.manualUntilMs == null || nowMs < p.manualUntilMs)) return LockState.Manual(p.manualUntilMs)
         val now = Instant.ofEpochMilli(nowMs).atZone(CAIRO)

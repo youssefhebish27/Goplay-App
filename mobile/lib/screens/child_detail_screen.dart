@@ -83,14 +83,34 @@ Future<ScreenTime?> lockFlow(BuildContext context, Child c) async {
   if (minutes == null || !context.mounted) return null;
   return _run(
     context,
+    c.id,
     () => Api.lock(c.id, minutes == -1 ? null : minutes),
     tr("$first's phone is locked 🔒", 'تليفون $first اتقفل 🔒'),
   );
 }
 
+/// Bedtime (or another schedule) already locks the phone: nothing to lock, so say when it opens by itself.
+Future<ScreenTime?> scheduleLockedInfo(BuildContext context, Child c, ScreenTime t) async {
+  final first = c.name.split(' ').first;
+  final name = known(t.scheduleName ?? tr('Quiet time', 'وقت راحة'));
+  final end = t.scheduleEnd == null ? null : clockTime(t.scheduleEnd!);
+  toast(
+    context,
+    end == null
+        ? tr("$first's phone is already locked for $name.", 'تليفون $first مقفول بالفعل عشان $name.')
+        : tr(
+            "$first's phone is already locked for $name. It opens at $end.",
+            'تليفون $first مقفول بالفعل عشان $name. هيفتح $end.',
+          ),
+    info: true,
+    above: 16,
+  );
+  return null;
+}
+
 Future<ScreenTime?> unlockFlow(BuildContext context, Child c) {
   final first = c.name.split(' ').first;
-  return _run(context, () => Api.unlock(c.id), tr("$first's phone is open 🔓", 'تليفون $first اتفتح 🔓'));
+  return _run(context, c.id, () => Api.unlock(c.id), tr("$first's phone is open 🔓", 'تليفون $first اتفتح 🔓'));
 }
 
 Future<ScreenTime?> addTimeFlow(BuildContext context, Child c) async {
@@ -103,12 +123,13 @@ Future<ScreenTime?> addTimeFlow(BuildContext context, Child c) async {
   if (minutes == null || !context.mounted) return null;
   return _run(
     context,
+    c.id,
     () => Api.addTime(c.id, minutes),
     tr('$first got ${hm(minutes)} more ✓', '$first خد ${hm(minutes)} زيادة ✓'),
   );
 }
 
-Future<ScreenTime?> _run(BuildContext context, Future<ScreenTime> Function() action, String done) async {
+Future<ScreenTime?> _run(BuildContext context, String childId, Future<ScreenTime> Function() action, String done) async {
   try {
     final now = await action();
     HapticFeedback.lightImpact();
@@ -116,7 +137,13 @@ Future<ScreenTime?> _run(BuildContext context, Future<ScreenTime> Function() act
     return now;
   } on ApiError catch (e) {
     if (context.mounted) toast(context, e.friendly, error: true, above: 16);
-    return null;
+    if (e.code != 'ALREADY_LOCKED') return null;
+    // the page was old (Bedtime started a moment ago): show the state as it is now
+    try {
+      return await Api.screenTime(childId);
+    } on ApiError {
+      return null;
+    }
   }
 }
 
@@ -904,11 +931,16 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen> with LiveReload {
     );
   }
 
-  /// One big button by state: Lock now (purple) · Unlock · Add time.
+  /// One big button by state: Lock now (purple) · Unlock · Add time · already locked by a schedule.
   Widget _mainButton(ScreenTime t) {
     final (label, color, Future<ScreenTime?> Function() f) = switch (t.lockState) {
       'MANUAL' => (tr('🔓 Unlock $first\'s phone', '🔓 افتح تليفون $first'), green, () => unlockFlow(context, c)),
       'TIME_UP' => (tr('+ Add time for $first', '+ زوّد وقت لـ $first'), blue, () => addTimeFlow(context, c)),
+      'SCHEDULE' => (
+        tr('🌙 Locked for ${known(t.scheduleName ?? 'quiet time')}', '🌙 مقفول عشان ${known(t.scheduleName ?? 'وقت راحة')}'),
+        const Color(0xFF3B4A7A),
+        () => scheduleLockedInfo(context, c, t),
+      ),
       'NO_PHONE' => (tr("Connect $first's phone first", 'اربط تليفون $first الأول'), grey, () async => null),
       _ => (tr("🔒 Lock $first's phone now", '🔒 اقفل تليفون $first دلوقتي'), purple, () => lockFlow(context, c)),
     };

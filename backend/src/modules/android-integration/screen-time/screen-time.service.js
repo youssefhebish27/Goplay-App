@@ -2,7 +2,7 @@
 // lock now / unlock, and the screen-time page for the parent.
 
 import { prisma } from "../../../lib/prisma.js";
-import { toParent } from "../../../lib/live.js";
+import { toDevice, toParent } from "../../../lib/live.js";
 import { AppError } from "../../../utils/AppError.js";
 import { TIMEZONE, cairoDate, isWeekend, scheduleActiveNow } from "../../../utils/time.js";
 import { getOwnChild } from "../../children/children.service.js";
@@ -73,11 +73,19 @@ export const policyChanged = (childId) =>
 
 // -> P-16 Lock now: 30 / 60 minutes, or null = until the parent unlocks
 export const lockNow = async (parentId, childId, minutes) => {
-  const [, device] = await Promise.all([getOwnChild(parentId, childId), activeDevice(childId)]);
+  const [, device, schedules] = await Promise.all([
+    getOwnChild(parentId, childId),
+    activeDevice(childId),
+    prisma.schedule.findMany({ where: { childId, enabled: true }, include: { pauses: { where: { date: new Date(cairoDate()) } } } }),
+  ]);
   if (minutes !== null && !LOCK_MINUTES.includes(minutes)) {
     throw new AppError(400, "VALIDATION_ERROR", "minutes must be 30, 60 or null");
   }
   if (!device) throw new AppError(409, "NO_DEVICE", "No phone is connected yet");
+
+  // Bedtime (or another schedule) already keeps the phone locked: a second lock would only replace its screen
+  const running = schedules.find((s) => s.pauses.length === 0 && scheduleActiveNow(s));
+  if (running) throw new AppError(409, "ALREADY_LOCKED", `The phone is already locked for ${running.name}`);
 
   const lockedUntil = minutes === null ? null : new Date(Date.now() + minutes * 60_000);
   await prisma.manualLock.upsert({
@@ -85,7 +93,9 @@ export const lockNow = async (parentId, childId, minutes) => {
     update: { lockedUntil, createdAt: new Date() },
     create: { childId, lockedUntil },
   });
-  await policyChanged(childId);
+  await policyChanged(childId); // after the lock is saved, so a phone that sees the new version always sees the lock
+  // tell the phone now: it locks while the parent's answer is still being prepared
+  toDevice(device.id, "policy", {});
   return { lockedUntil, delivered: false, screenTime: await screenTime(parentId, childId) }; // the new state: no second request
 };
 
@@ -99,11 +109,15 @@ export const addTime = async (parentId, childId, minutes) => {
 
 // -> P-15b Unlock now: ends the manual lock at once
 export const unlock = async (parentId, childId) => {
-  await getOwnChild(parentId, childId);
-  const lock = await prisma.manualLock.findUnique({ where: { childId } });
+  const [, device, lock] = await Promise.all([
+    getOwnChild(parentId, childId),
+    activeDevice(childId),
+    prisma.manualLock.findUnique({ where: { childId } }),
+  ]);
   if (!activeLockOf(lock)) throw new AppError(409, "NOT_LOCKED", "The phone is not locked");
   await prisma.manualLock.deleteMany({ where: { childId } }); // deleteMany: two quick taps must not crash
   await policyChanged(childId);
+  if (device) toDevice(device.id, "policy", {});
   return screenTime(parentId, childId);
 };
 
@@ -159,16 +173,28 @@ export const screenTimeOf = async (child) => {
 // for that day (a late or repeated report never lowers it). Only today and yesterday are taken.
 // The phone says every 30 s whether it is being used right now; kept in memory only (it is a live hint for the
 // parent's countdown, not a record). Older than 75 s = not in use.
-const inUseNow = new Map(); // childId → { inUse, at }
+const inUseNow = new Map(); // childId → { inUse, at, timer }
 const usingNow = (childId) => {
   const x = inUseNow.get(childId);
   return !!x && x.inUse && Date.now() - x.at < 75_000;
 };
 
+// The phone went silent while it was in use (no internet, switched off): after 75 s the parent's timer stops too
+const setInUse = (childId, inUse) => {
+  clearTimeout(inUseNow.get(childId)?.timer);
+  const timer = !inUse ? null : setTimeout(async () => {
+    inUseNow.delete(childId);
+    const child = await prisma.child.findUnique({ where: { id: childId }, select: { parentId: true } }).catch(() => null);
+    if (child) toParent(child.parentId, "changed", { childId });
+  }, 75_000);
+  timer?.unref();
+  inUseNow.set(childId, { inUse, at: Date.now(), timer });
+};
+
 const topTen = (apps) => apps.filter((a) => a.min > 0).sort((a, b) => b.min - a.min).slice(0, 10);
 
 export const saveUsage = async (device, date, usedMin, inUse, apps) => {
-  if (inUse !== undefined) inUseNow.set(device.childId, { inUse, at: Date.now() });
+  if (inUse !== undefined) setInUse(device.childId, inUse);
   const today = cairoDate();
   const yesterday = cairoDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
   if (date !== today && date !== yesterday) throw new AppError(400, "BAD_DATE", "Only today or yesterday");
@@ -235,14 +261,19 @@ export const usageWeek = async (parentId, childId) => {
 // -> GET /child/policy: the phone's sync. It is also the heartbeat and the "got it" ack.
 export const policyForDevice = async (device) => {
   const policy = await buildPolicy(device.childId);
+  // the answer (maybe a lock) doesn't wait for this note
+  ackPolicy(device, policy.version).catch((e) => console.error("policy ack not saved", e.message));
+  return policy;
+};
+
+const ackPolicy = async (device, version) => {
   await prisma.childDevice.update({
     where: { id: device.id },
-    data: { lastSeenAt: new Date(), ackedPolicyVersion: policy.version },
+    data: { lastSeenAt: new Date(), ackedPolicyVersion: version },
   });
-  if (policy.version > device.ackedPolicyVersion) {
+  if (version > device.ackedPolicyVersion) {
     // the phone has the new rules now (Lock now "delivered"): the parent's screen updates at once
     const child = await prisma.child.findUnique({ where: { id: device.childId }, select: { parentId: true } });
     if (child) toParent(child.parentId, "changed", { childId: device.childId });
   }
-  return policy;
 };

@@ -97,8 +97,13 @@ class FullScreen extends StatefulWidget {
   final Widget child;
   const FullScreen({super.key, required this.child});
 
+  /// The status bar's height, with the camera inside it. Some phones (Xiaomi) say "nothing to avoid" when the bar
+  /// is hidden, so a card at the top landed on the camera: cards start below this line.
   static void start() {
     hide();
+    const MethodChannel('goplay_test/device')
+        .invokeMethod<double>('statusBar')
+        .then((v) => cameraLine = v ?? cameraLine, onError: (_) {});
     SystemChrome.setSystemUIChangeCallback((visible) async {
       if (visible) Future.delayed(const Duration(seconds: 2), hide);
     });

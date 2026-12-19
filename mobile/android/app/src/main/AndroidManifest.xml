@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- one short request after the screen goes off: "the child stopped" (PolicySync.usageNow) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <application
         android:label="GoPlay"
         android:usesCleartextTraffic="true"

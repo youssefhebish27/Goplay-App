@@ -77,10 +77,10 @@ void main() {
     kidsCallMe: 'Dad',
     todayLimitMin: 180,
   );
-  Notice notice(String type, {bool read = false, int minAgo = 5}) => Notice.fromJson({
+  Notice notice(String type, {bool read = false, int minAgo = 5, List<String>? missing}) => Notice.fromJson({
     'id': '$type$minAgo',
     'type': type,
-    'data': {'childName': 'Ali', 'model': 'Redmi 9A'},
+    'data': {'childName': 'Ali', 'model': 'Redmi 9A', 'missing': ?missing},
     'createdAt': DateTime.now().subtract(Duration(minutes: minAgo)).toUtc().toIso8601String(),
     'readAt': read ? DateTime.now().toUtc().toIso8601String() : null,
   });
@@ -88,12 +88,13 @@ void main() {
   // one child on the phone now, one locked by the parent, one with no phone
   ScreenTime time(String state, {bool phone = true, bool away = false}) => ScreenTime.fromJson({
     'lockState': state,
+    'scheduleName': state == 'SCHEDULE' ? 'Bedtime' : null,
     'inUse': state == 'OPEN' && !away,
     'delivered': true,
     'today': {'usedMin': 64, 'limitMin': 180, 'earnedMin': 0, 'bonusMin': 15, 'allowedMin': 195},
     'rules': {'schoolDayLimitMin': 180, 'weekendLimitMin': 240},
     'schedules': [
-      {'name': 'Bedtime'},
+      {'name': 'Bedtime', 'end': '07:00', 'activeNow': state == 'SCHEDULE'},
       {'name': 'School'},
     ],
     'device': phone
@@ -117,6 +118,11 @@ void main() {
       return const HomeScreen(key: ValueKey('home'));
     },
     'child_detail': () => ChildDetailScreen(ali, callMe: 'Dad', time: time('OPEN')),
+    'screen_time_bedtime': () => ScreenTimeScreen(ali, protectionOk: true, time: time('SCHEDULE')),
+    'home_bedtime': () {
+      HomeData.ready = HomeData(me, [(ali, time('SCHEDULE'), false)], 0);
+      return const HomeScreen(key: ValueKey('home_bedtime'));
+    },
     'screen_time': () => ScreenTimeScreen(ali, protectionOk: true, time: time('OPEN')),
     // every screen a parent or a child meets, first time and every day
     'language': () => const LanguageScreen(),
@@ -157,6 +163,7 @@ void main() {
         padding: const EdgeInsets.all(20),
         children: [
           NoticeCard(notice('PROTECTION_OFF')),
+          NoticeCard(notice('PROTECTION_OFF', missing: ['usage', 'admin'])),
           NoticeCard(notice('DEVICE_CONNECTED', minAgo: 90)),
           NoticeCard(notice('PROTECTION_ON', read: true, minAgo: 3000)),
         ],
@@ -291,6 +298,65 @@ void main() {
       }
     }
   }
+
+  // Xiaomi hides the status bar and says there is no camera to avoid: the card must still start below it
+  testWidgets('the top card stays below the camera', (t) async {
+    t.view.physicalSize = const Size(720, 1600);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    cameraLine = 32;
+    addTearDown(() => cameraLine = 28);
+    final key = GlobalKey();
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(theme: theme, home: const Scaffold(body: SizedBox.expand())),
+      ),
+    );
+    showTopNotice(
+      t.element(find.byType(Scaffold)),
+      emoji: '⚠️',
+      title: "Ali's protection is off",
+      text: 'Turned off on the phone: Usage access. Turn it on again from the phone.',
+      alert: true,
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final card = find.ancestor(of: find.text("Ali's protection is off"), matching: find.byType(Material)).first;
+    final r = t.getRect(card);
+    expect(r.top, greaterThanOrEqualTo(32));
+    expect(r.left, greaterThanOrEqualTo(12));
+    expect(r.right, lessThanOrEqualTo(360 - 12));
+    await t.runAsync(() async {
+      final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
+      final png = await img.toByteData(format: ui.ImageByteFormat.png);
+      File('build/screen_shots/top_card.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(png!.buffer.asUint8List());
+    });
+    await t.pump(const Duration(seconds: 6));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text("Ali's protection is off"), findsNothing);
+  });
+
+  // Bedtime already locks the phone: Lock must not open the Lock sheet (it would replace the Bedtime screen)
+  testWidgets('Lock during Bedtime only says it is already locked', (t) async {
+    t.view.physicalSize = const Size(800, 2600) * 2;
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.runAsync(() async {
+      await t.pumpWidget(MaterialApp(theme: theme, home: screens['screen_time_bedtime']!()));
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    });
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('Lock Ali'), findsNothing);
+    await t.tap(find.text('🌙 Locked for Bedtime'));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('For 30 minutes'), findsNothing);
+    expect(find.text("Ali's phone is already locked for Bedtime. It opens at 7:00 AM."), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 12));
+  });
 
   // Switching the language: one frame later nothing on the screen is still in English (and nothing is untranslated).
   // names typed by people, brands, and an error that was already on the screen in the old language
