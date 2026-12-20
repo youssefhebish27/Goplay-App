@@ -64,6 +64,7 @@ erDiagram
         uuid childId PK, FK
         int schoolDayLimitMin
         int weekendLimitMin
+        datetime openUntil "opened by the parent during a schedule"
         int policyVersion "+1 on every change"
     }
     Schedule {
@@ -112,9 +113,9 @@ erDiagram
 | Table | What it stores |
 |---|---|
 | **Parent** | The parent's account: name, email, optional phone, password hash (empty for Google-only accounts), Google id, Parent PIN hash, language, what the kids call them, notification settings. |
-| **RefreshToken** | Hashed refresh tokens, so a parent stays logged in. Revoked on logout or password change. |
+| **RefreshToken** | Hashed tokens for longer logins. **Reserved for Part 2**: today a login uses one signed token (JWT) that lasts 7 days. |
 | **PasswordResetToken** | Hashed one-time tokens for the reset-password email (15 minutes). |
-| **PushToken** | The parent phone's push-notification token. |
+| **PushToken** | The parent phone's push-notification token. It is saved now; sending pushes comes in Part 2. |
 
 ### Children and their phones
 
@@ -123,7 +124,7 @@ erDiagram
 | **Child** | A child of a parent: name, age group, interests, hero, points. |
 | **PairingCode** | A 6-digit code (also shown as a QR) that connects a child's phone. Valid for 5 minutes, used once. |
 | **ChildDevice** | A connected child phone: model, Android version, whether protection is on, which permissions are missing, the last policy version it received, when it was last seen. |
-| **DeviceEvent** | Things the phone reports: clock changed, heartbeat gap, permission lost, force stop, wrong PIN. |
+| **DeviceEvent** | Things the phone reports: clock changed, heartbeat gap, permission lost, force stop, wrong PIN. **Reserved for Part 2.** |
 
 ### Screen-time rules
 
@@ -131,7 +132,7 @@ erDiagram
 |---|---|
 | **ScreenRule** | One row per child: daily limit for school days and weekends, mission settings, `openUntil` (the parent opened the phone during Bedtime until this time), and `policyVersion`, which goes up by one on every change so the phone knows to update. |
 | **Schedule** | Quiet times such as Bedtime: name, days, start and end (can cross midnight). |
-| **SchedulePause** | "Skip this schedule today" for one date. |
+| **SchedulePause** | "Skip this schedule today" for one date. **Reserved for Part 2**: the app has no screen for it yet. |
 | **ManualLock** | The parent's **Lock now**: until a time, or until the parent unlocks. |
 | **BonusTime** | Extra minutes the parent gives for one day. |
 | **UsageDay** | Minutes used per child per day, and the 10 apps used most. |

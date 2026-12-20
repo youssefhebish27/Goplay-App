@@ -59,6 +59,7 @@ backend/
     └── modules/
         ├── auth/              # Sign up, log in, Google, refresh, forgot / reset password
         ├── parents/           # Profile, Parent PIN, password, delete account
+        ├── home/              # Everything on the parent's Home screen in one request
         ├── children/          # Add, list, edit, delete children
         ├── categories/        # Interests
         ├── rewards/           # The Reward Shop
@@ -69,7 +70,7 @@ backend/
             ├── devices/       #   The child's phone, protection state
             ├── rules/         #   Daily limits
             ├── schedules/     #   Bedtime, School …
-            └── screen-time/   #   Lock now, add time, policy, usage, rewards for the child
+            └── screen-time/   #   Lock now, open during Bedtime, add time, policy, usage, rewards for the child
 ```
 
 ### One module = four files
@@ -90,7 +91,8 @@ To add a feature, copy this shape, then register the router in `src/app.js`.
 - **Ownership:** the parent always comes from the token, never from the body, so a parent can only reach their own children.
 - **Validation:** every request goes through `validate(schema)` first.
 - **Answers:** `{ "data": … }`. **Errors:** `throw new AppError(status, "CODE", "message")`, which becomes `{ "error": { "code", "message" } }`.
-- **Phone updates:** any change that affects a child's phone calls `policyChanged(childId)`, so the phone picks it up within a second.
+- **Phone updates:** any change that affects a child's phone calls `policyChanged(childId)`, so the phone picks it up in about a second while the server is awake.
+- **Privacy:** `POST /auth/forgot-password` gives the same answer for every email, so it never shows which emails have an account.
 
 ## Deployment
 

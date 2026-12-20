@@ -26,7 +26,7 @@
 
 Children today spend many hours a day on phones, and many parents find it hard to set healthy limits and keep them. Most parental-control apps only **block**: they take time away from the child but give nothing back, and they rarely support Arabic.
 
-**GoPlay** blocks, and also gives the child a positive way back. It is **one Flutter app** with a **parent side** and a **child side**:
+**GoPlay** keeps the limit and lets the child earn more time. It is **one Flutter app** with a **parent side** and a **child side**:
 
 - The parent sets a **daily limit** and **schedules** (Bedtime, School …), and can **lock the child's Android phone at any moment**.
 - When the phone is locked, a **full-screen lock** covers it. Only calls, emergency calls and GoPlay stay open, even without internet.
@@ -54,6 +54,7 @@ Children today spend many hours a day on phones, and many parents find it hard t
 | Add children, each with their own hero | ✅ |
 | **Daily limit** (school days / weekends) and **schedules** such as Bedtime | ✅ |
 | **Lock now** (30 min, 1 hour, until I unlock) and **Add time** for today | ✅ |
+| **Unlock during Bedtime** for 15, 30 or 60 minutes, or until it ends; then the schedule locks the phone again by itself | ✅ |
 | Connect the child's phone with a **QR code or a 6-digit code** | ✅ |
 | Live **screen time**: today, the week chart, the apps used most | ✅ |
 | **Notifications** when protection is turned off, a phone connects, and more | ✅ |
@@ -103,9 +104,11 @@ flowchart LR
 
 1. The parent creates a child and shows a **QR code**. The child's phone scans it and gets its own **device token**.
 2. The child's phone turns on the required Android permissions (Accessibility, Usage access, Display over other apps).
-3. Every change the parent makes (limit, schedule, Lock now) raises the child's **policy version**. The phone gets it within a second over a live connection (Server-Sent Events), and checks again every few seconds.
+3. Every change the parent makes (limit, schedule, Lock now) raises the child's **policy version**. The phone gets it in about a second over a live connection (Server-Sent Events) while the server is awake, and checks again every 10 seconds.
 4. The **Kotlin lock module** counts the time on the phone itself and shows the lock screen when the time is up, during a schedule, or when the parent locks it, **with or without internet**.
 5. The phone sends its usage and protection state back, so the parent sees live screen time and gets warned if protection is turned off.
+
+> **Free hosting:** Render's free server sleeps after 15 minutes without requests, and the next request waits about 50 seconds. The phone still locks by itself in the meantime.
 
 ---
 
@@ -210,7 +213,7 @@ More details: [backend/README.md](backend/README.md) · [mobile/README.md](mobil
 | `GOOGLE_CLIENT_ID` | | Google OAuth client id(s), comma-separated, for "Continue with Google" |
 | `BREVO_API_KEY`, `MAIL_FROM` | | Send the password-reset email through Brevo |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | | Or send it through SMTP (e.g. a Gmail app password) |
-| `APP_PACKAGE`, `APP_SHA` | | Android app links (`/.well-known/assetlinks.json`) |
+| `APP_PACKAGE`, `APP_SHA256` | | Android app links (`/.well-known/assetlinks.json`) |
 
 > Never commit `.env` files. They are already in `.gitignore`.
 
@@ -226,7 +229,7 @@ More details: [backend/README.md](backend/README.md) · [mobile/README.md](mobil
 |---|---|
 | Auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/google-auth` · `POST /auth/forgot-password` |
 | Parent | `GET /parents/:id` · `PATCH /parents/:id/pin` · `POST /parents/:id/password` · `DELETE /parents/:id` |
-| Children | `GET /children` · `POST /children` · `PUT /children/:id/rules` · `POST /children/:id/lock` |
+| Children | `GET /children` · `POST /children` · `PUT /children/:id/rules` · `POST /children/:id/lock` · `POST /children/:id/open` |
 | Child phone | `POST /child/connect` · `GET /child/policy` · `POST /child/usage` · `GET /child/rewards` |
 | Live | `GET /live` (Server-Sent Events for the parent and the child's phone) |
 
@@ -275,7 +278,7 @@ erDiagram
 | **Norhan Nader Gomaa Abdelnaby Elwan** | Mobile application |
 | **Hager Mahsoub Mohamed Mahsoub** | UI/UX |
 
-**Supervised by:** Dr. Samah Adel
+**Supervised by:** Dr. Samah Adel · **Teaching Assistant:** Haneen Diaa
 
 <div align="center">
 <sub>Computer Science Department · Misr Higher Institute for Engineering and Technology (M.E.T) · 2026 – 2027</sub>

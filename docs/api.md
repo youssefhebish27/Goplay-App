@@ -1,6 +1,6 @@
 # API reference
 
-The GoPlay REST API. **67 endpoints**, generated from the Swagger comments in the code.
+The GoPlay REST API. **71 endpoints**, the same list as the Swagger comments in the code.
 
 - **Live, interactive docs:** <https://goplay-api-oheh.onrender.com/docs> (or `http://localhost:5000/docs` locally)
 - **Base URL:** `https://goplay-api-oheh.onrender.com/api/v1`
@@ -37,7 +37,7 @@ Create an account, log in and reset a forgotten password.
 | `POST` | `/auth/login` |  | Log in with email and password |
 | `POST` | `/auth/google-auth` |  | Log in with Google |
 | `POST` | `/auth/refresh-token` | 🔒 | Get a new token |
-| `POST` | `/auth/forgot-password` |  | Send a password reset email |
+| `POST` | `/auth/forgot-password` |  | Send a password reset email (always `202`, with or without an account) |
 | `POST` | `/auth/reset-check` |  | Check a reset link before showing the new password page |
 | `POST` | `/auth/reset-password` |  | Save the new password |
 | `GET` | `/auth/reset-link` |  | The page the email button opens |
@@ -104,11 +104,12 @@ Lock the child's phone now, unlock it, and see its state.
 |---|---|:---:|---|
 | `POST` | `/children/{id}/lock` | 🔒 | Lock the child's phone now |
 | `DELETE` | `/children/{id}/lock` | 🔒 | Unlock the child's phone |
-| `POST` | `/children/{id}/open` | 🔒 | Open the child's phone during Bedtime |
+| `POST` | `/children/{id}/open` | 🔒 | Open the child's phone during Bedtime or another schedule: 15, 30 or 60 minutes, or until it ends |
 | `GET` | `/children/{id}/screen-time` | 🔒 | The child's screen time today |
 | `POST` | `/children/{id}/bonus` | 🔒 | Add time for today |
 | `POST` | `/child/usage-report` | 🔒 | The phone's own usage records (last days + top apps) |
 | `GET` | `/children/{id}/usage` | 🔒 | Screen time for the last 7 days |
+| `GET` | `/home` | 🔒 | Everything on the parent's Home screen in one request |
 
 ### Schedules
 
@@ -133,6 +134,7 @@ Called by the child's phone itself (device token, not the parent token).
 | `POST` | `/child/protection` | 🔒 | The child's phone says which permissions are on |
 | `PUT` | `/child/character` | 🔒 | The child picks their hero |
 | `POST` | `/child/verify-pin` | 🔒 | Check the Parent PIN on the child's phone |
+| `POST` | `/child/disconnect` | 🔒 | Disconnect this phone, with the Parent PIN |
 
 ### Categories
 
@@ -154,6 +156,7 @@ The parent's Reward Shop: what the child can buy with points.
 |---|---|:---:|---|
 | `GET` | `/rewards` | 🔒 | Get all rewards |
 | `POST` | `/rewards` | 🔒 | Create a new reward |
+| `PUT` | `/rewards` | 🔒 | Save the whole Reward Shop in one request |
 | `GET` | `/rewards/{id}` | 🔒 | Get a reward by id |
 | `PATCH` | `/rewards/{id}` | 🔒 | Update a reward by id |
 | `DELETE` | `/rewards/{id}` | 🔒 | Delete a reward by id |
@@ -186,7 +189,7 @@ The parent phone's push token, so the server can send notifications.
 
 ### Live
 
-
+One open connection per phone. The parent's app and the child's phone hear about a change without asking again.
 
 | Method | Path | | What it does |
 |---|---|:---:|---|

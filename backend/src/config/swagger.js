@@ -37,6 +37,7 @@ const options = {
       { name: "Rewards", description: "The parent's Reward Shop: what the child can buy with points." },
       { name: "Notifications", description: "The parent's notifications (reviews, rewards, locks…)." },
       { name: "PushTokens", description: "The parent phone's push token, so the server can send notifications." },
+      { name: "Live", description: "One open connection per phone: changes arrive without asking again." },
     ],
     components: {
       securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } },
