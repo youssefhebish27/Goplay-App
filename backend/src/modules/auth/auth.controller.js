@@ -105,7 +105,7 @@ export const refreshToken = async (req, res, next) => {
   }
 };
 
-// Description: P-03 Forgot password. 202 when the email was sent; 404 EMAIL_NOT_FOUND when no account has this email.
+// Description: P-03 Forgot password. Always 202, with or without an account (no email leak).
 // The email link points back to this server: PUBLIC_URL in .env, or the address the phone used.
 export const forgotPassword = async (req, res) => {
   const base = process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`;

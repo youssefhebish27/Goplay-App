@@ -370,7 +370,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   late final email = TextEditingController(text: widget.email);
   String? error, problem;
-  bool busy = false, noAccount = false;
+  bool busy = false;
 
   @override
   void dispose() {
@@ -395,7 +395,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ? null
           : tr('Enter a valid email, like name@mail.com', 'اكتب إيميل صح، زي name@mail.com');
       problem = null;
-      noAccount = false;
     });
     if (error != null) return;
     setState(() => busy = true);
@@ -404,10 +403,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => CheckEmailScreen(email: mail)));
     } on ApiError catch (e) {
       if (!mounted) return;
-      if (e.code == 'EMAIL_NOT_FOUND') {
-        setState(() => noAccount = true);
-        return;
-      }
       setState(
         () => problem = e.status == 429
             ? tr(
@@ -420,40 +415,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (mounted) setState(() => busy = false);
     }
   }
-
-  /// No account has this email: say so, and offer to create one.
-  Widget _noAccount() => Container(
-    width: double.infinity,
-    margin: const EdgeInsets.only(bottom: 14),
-    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFFF6DB),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFFFFE29A), width: 1.5),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          tr('🤔  No GoPlay account with this email', '🤔  مفيش حساب GoPlay بالإيميل ده'),
-          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: navy),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          tr('Check the spelling, or create a new account.', 'راجع الإيميل، أو اعمل حساب جديد.'),
-          style: TextStyle(fontSize: 14, color: grey, height: 1.4),
-        ),
-        const SizedBox(height: 10),
-        GestureDetector(
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreateAccountScreen())),
-          child: Text(
-            tr('Create an account →', 'اعمل حساب ←'),
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: blue),
-          ),
-        ),
-      ],
-    ),
-  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -493,19 +454,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       icon: Icons.mail_outline_rounded,
                       error: error,
                       onChanged: (_) {
-                        if (error != null || problem != null || noAccount) {
+                        if (error != null || problem != null) {
                           setState(() {
                             error = null;
                             problem = null;
-                            noAccount = false;
                           });
                         }
                       },
-                    ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: noAccount ? _noAccount() : const SizedBox(width: double.infinity),
                     ),
                     const SizedBox(height: 4),
                     BigButton(tr('Send Reset Link', 'ابعت اللينك'), busy: busy, onTap: _send),
@@ -532,6 +487,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 // P-04 Check Your Email
 // ============================================================================
 
+/// The same words with or without an account, so nobody can learn which emails use GoPlay.
 class CheckEmailScreen extends StatefulWidget {
   final String email;
   const CheckEmailScreen({super.key, required this.email});
@@ -574,7 +530,7 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
     try {
       await Api.forgotPassword(widget.email);
       if (!mounted) return;
-      toast(context, tr('Sent again. The old link no longer works.', 'اتبعت تاني. اللينك القديم مبقاش شغال.'));
+      toast(context, tr('Done. Only the newest link works.', 'تمام. آخر لينك بس هو اللي شغال.'));
       _countDown();
     } on ApiError catch (e) {
       if (mounted) {
@@ -632,13 +588,21 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
                     Text.rich(
                       TextSpan(
                         children: [
-                          TextSpan(text: tr('We sent a password reset link to\n', 'بعتنا لينك تغيير كلمة السر على\n')),
+                          TextSpan(
+                            text: tr(
+                              'If an account exists for this email, a reset link has been sent.\n',
+                              'لو فيه حساب بالإيميل ده، هيوصله لينك تغيير كلمة السر.\n',
+                            ),
+                          ),
                           TextSpan(
                             text: widget.email,
                             style: const TextStyle(fontWeight: FontWeight.w800, color: navy),
                           ),
                           TextSpan(
-                            text: tr(".\nCan't find it? Check your spam folder.", '.\nمش لاقيه؟ بص في الـ Spam.'),
+                            text: tr(
+                              "\nCan't find it? Check the spelling and your spam folder.",
+                              '\nمش لاقيه؟ راجع كتابة الإيميل وبص في الـ Spam.',
+                            ),
                           ),
                         ],
                       ),

@@ -48,7 +48,6 @@ class ApiError implements Exception {
     'DEVICE_ALREADY_PAIRED': 'الطفل ده عنده تليفون متوصل بالفعل.',
     'DEVICE_NOT_FOUND': 'التليفون ده مش موجود.',
     'DEVICE_REVOKED': 'التليفون ده اتفصل.',
-    'EMAIL_NOT_FOUND': 'مفيش حساب GoPlay بالإيميل ده.',
     'FORBIDDEN': 'مش مسموحلك تعمل ده.',
     'GOOGLE_MISMATCH': 'استخدم حساب جوجل اللي بتدخل بيه GoPlay.',
     'GOOGLE_NOT_SET': 'الدخول بجوجل لسه مش متجهز على السيرفر.',

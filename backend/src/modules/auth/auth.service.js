@@ -115,15 +115,16 @@ export const generateRefreshToken = async (parentId) => {
 const RESET_MINUTES = 15;
 const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
-// Description: P-03 "Send Reset Link". Always the same answer, even for unknown emails (privacy).
-// A new link cancels the old ones. The email holds a link to GET /auth/reset-link?token=… (opens the app).
+// Description: P-03 "Send Reset Link". Always the same answer, even for unknown emails, so nobody can learn which
+// emails have an account. The link is made and sent after the answer (not awaited), so the time of the answer does not
+// tell either.
 export const forgotPassword = async ({ email }, linkBase) => {
   const parent = await findByEmail(email);
-  if (!parent) {
-    // The app says "No GoPlay account with this email" and offers Create account (asked for by the team;
-    // it does tell anyone whether an email has an account, which is fine for GoPlay).
-    throw new AppError(404, "EMAIL_NOT_FOUND", "There's no GoPlay account with this email.");
-  }
+  if (parent) sendResetLink(parent, linkBase).catch((e) => console.error(`[reset] could not make the link: ${e.message}`));
+};
+
+// -> A new link cancels the old ones. The email holds a link to GET /auth/reset-link?token=… (opens the app).
+const sendResetLink = async (parent, linkBase) => {
   await prisma.passwordResetToken.updateMany({
     where: { parentId: parent.id, usedAt: null },
     data: { usedAt: new Date() },
