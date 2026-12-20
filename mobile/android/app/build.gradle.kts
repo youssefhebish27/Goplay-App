@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Kept on purpose: the Google sign-in client is tied to this id.
         applicationId = "com.goplay.goplay_test"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +29,27 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // The team's one signing key. Google sign-in, the reset link and every phone that already has GoPlay know it,
+        // so it must stay the same. All signature versions are written, so every installer can check the file.
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    // Real phones are ARM. A plugin adds a few x86_64 files without the rest of the app, so they are left out.
+    packaging {
+        jniLibs {
+            excludes += "lib/x86_64/**"
+            excludes += "lib/x86/**"
         }
     }
 }
