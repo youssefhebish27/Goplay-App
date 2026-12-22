@@ -2,6 +2,7 @@ package com.goplay.lock
 
 import android.content.Context
 import android.os.SystemClock
+import android.provider.Settings
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
@@ -9,6 +10,9 @@ import java.time.LocalDate
 /** The memory: a small private file on the phone that survives restarts. */
 class Prefs private constructor(ctx: Context) {
     private val sp = ctx.getSharedPreferences("goplay_lock", Context.MODE_PRIVATE)
+
+    /** How many times this phone has started. elapsedRealtime begins again at 0 on every start. */
+    val boots = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     // --- session (after pairing) ---
     fun saveSession(token: String, api: String) = sp.edit().putString("token", token).putString("api", api).apply()
@@ -28,6 +32,7 @@ class Prefs private constructor(ctx: Context) {
         if (serverConfirmed) {
             JSONObject(json).optString("serverTime").takeIf { it.isNotEmpty() }?.let {
                 e.putLong("serverTime", Instant.parse(it).toEpochMilli()).putLong("elapsedAtSync", SystemClock.elapsedRealtime())
+                    .putInt("bootsAtSync", boots)
             }
         }
         e.apply()
@@ -38,6 +43,7 @@ class Prefs private constructor(ctx: Context) {
     fun policyJson(): String? = sp.getString("policy", null)
     fun serverTimeMs() = sp.getLong("serverTime", 0)
     fun elapsedAtSync() = sp.getLong("elapsedAtSync", 0)
+    fun bootsAtSync() = sp.getInt("bootsAtSync", -1)
 
     // --- screen time counted on this phone, per Cairo day ---
     fun usedMs(date: String) = sp.getLong("used_$date", 0)
@@ -84,11 +90,15 @@ class Prefs private constructor(ctx: Context) {
 
 /** "What time is it really?" The child can change the phone clock but not elapsedRealtime (BR-27). */
 object TrustedClock {
-    fun now(p: Prefs): Long {
-        val serverMs = p.serverTimeMs()
-        val at = p.elapsedAtSync()
-        val el = SystemClock.elapsedRealtime()
-        return if (serverMs > 0 && at in 1..el) serverMs + (el - at)
-        else System.currentTimeMillis() // no server time yet, or just rebooted: until the next sync
-    }
+    fun now(p: Prefs): Long = at(
+        p.serverTimeMs(), p.elapsedAtSync(), SystemClock.elapsedRealtime(),
+        sameStart = p.boots == p.bootsAtSync(), phoneMs = System.currentTimeMillis(),
+    )
+
+    /**
+     * The server's time plus what has passed since. After a restart [elapsed] counts from 0 again, so the old
+     * number says nothing any more: the phone's own clock is used until the next sync (seconds, with internet).
+     */
+    internal fun at(serverMs: Long, elapsedAtSync: Long, elapsed: Long, sameStart: Boolean, phoneMs: Long): Long =
+        if (serverMs > 0 && sameStart && elapsedAtSync in 1..elapsed) serverMs + (elapsed - elapsedAtSync) else phoneMs
 }

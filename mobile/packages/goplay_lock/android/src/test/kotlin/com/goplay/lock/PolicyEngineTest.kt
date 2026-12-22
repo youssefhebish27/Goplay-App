@@ -84,6 +84,25 @@ class PolicyEngineTest {
         assertIs<LockState.TimeUp>(at(noBedtime, "2026-12-21T01:00:00", 30)) // Bedtime deleted: nothing left to open
     }
 
+    @Test fun oneToFiveLocksOnlyFromOneToFive() {
+        val on = p.copy(todayLimitMin = 1440, schoolDayMin = 1440, weekendMin = 1440, usedMinServer = 0,
+            schedules = listOf(rule("Bedtime", "01:00", "05:00")))
+        for (m in 0 until 7 * 1440) { // every minute of a week
+            val t = ms("2026-12-20T00:00:00") + m * 60_000L
+            val locked = PolicyEngine.decide(on.forDay(CairoDay.of(t)), t, 0).isLocked
+            assertEquals(m % 1440 / 60 in 1..4, locked, "minute $m")
+        }
+    }
+
+    @Test fun theClockAfterARestart() {
+        val server = ms("2026-12-20T22:00:00"); val hour = 3_600_000L
+        assertEquals(server + hour, TrustedClock.at(server, 5_000, 5_000 + hour, sameStart = true, phoneMs = 1))
+        // restarted, no internet: 2 hours after the start is not "2 hours after the last sync"
+        val phone = ms("2026-12-21T09:00:00")
+        assertEquals(phone, TrustedClock.at(server, 5_000, 2 * hour, sameStart = false, phoneMs = phone))
+        assertEquals(phone, TrustedClock.at(0, 0, hour, sameStart = true, phoneMs = phone)) // never synced
+    }
+
     @Test fun lockNowGoesOnPastMidnight() {
         val manual = p.copy(schedules = emptyList(), manualLock = true)
         assertIs<LockState.Manual>(at(manual, "2026-12-21T00:00:00", 0))
