@@ -76,10 +76,11 @@ export const rewardsForDevice = async (device) => {
 
 // -> Any change that affects the phone: +1 version. The phone sees it on its next GET /child/policy.
 // (Push through FCM comes later with the notifications module.)
-export const policyChanged = (childId) =>
+// closeOpening: also ends "open until …", when the schedule it was given for has changed.
+export const policyChanged = (childId, { closeOpening = false } = {}) =>
   prisma.screenRule.upsert({
     where: { childId },
-    update: { policyVersion: { increment: 1 } },
+    update: { policyVersion: { increment: 1 }, ...(closeOpening && { openUntil: null }) },
     create: { childId, policyVersion: 2 },
   });
 

@@ -36,6 +36,15 @@ List<Schedule> _templates() => [
   Schedule(name: tr('Family time', 'وقت العيلة'), icon: '🍽️', days: [..._days], start: '19:00', end: '20:00'),
 ];
 
+/// How long a schedule keeps the phone locked, in minutes. It can cross midnight (21:00–07:00 = 600).
+int lockedMinutes(String start, String end) {
+  int min(String t) => int.parse(t.split(':')[0]) * 60 + int.parse(t.split(':')[1]);
+  return (min(end) - min(start) + 24 * 60) % (24 * 60);
+}
+
+/// Longer than this is probably 1 PM picked instead of 1 AM: ask before saving.
+const _longLock = 12 * 60;
+
 class LimitsScreen extends StatefulWidget {
   final Child child;
   const LimitsScreen(this.child, {super.key});
@@ -98,7 +107,8 @@ class _LimitsScreenState extends State<LimitsScreen> with LiveReload {
     var x = s;
     if (x == null) {
       final pick = await pickOne<int>(context, tr('Add a schedule', 'ضيف ميعاد'), [
-        for (final (i, tpl) in _templates().indexed) ('${tpl.name} · ${tpl.start}–${tpl.end}', i, tpl.icon),
+        for (final (i, tpl) in _templates().indexed)
+          ('${tpl.name} · ${clockTime(tpl.start)} – ${clockTime(tpl.end)}', i, tpl.icon),
         (tr('Custom', 'ميعاد تاني'), -1, '✏️'),
       ]);
       if (pick == null || !mounted) return;
@@ -198,7 +208,7 @@ class _LimitsScreenState extends State<LimitsScreen> with LiveReload {
                                     child: _Card(
                                       emoji: s.icon,
                                       title: known(s.name),
-                                      sub: '${s.start}–${s.end} · ${daysText(s.days)}',
+                                      sub: '${clockTime(s.start)} – ${clockTime(s.end)} · ${daysText(s.days)}',
                                       dim: !s.enabled,
                                       trailing: Switch(value: s.enabled, onChanged: (v) => _toggle(s, v)),
                                       onTap: () => _edit(s),
@@ -340,6 +350,17 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
     if (start == end) {
       return setState(() => error = tr("Start and end can't be the same", 'البداية والنهاية مينفعش يبقوا زي بعض'));
     }
+    if (lockedMinutes(start, end) > _longLock) {
+      final sure = await pickOne<bool>(
+        context,
+        tr(
+          'Lock the phone for ${hoursWords(lockedMinutes(start, end))}, from ${clockTime(start)} to ${clockTime(end)}?',
+          'التليفون هيفضل مقفول ${hoursWords(lockedMinutes(start, end))}، من ${clockTime(start)} لحد ${clockTime(end)}؟',
+        ),
+        [(tr('No, change the times', 'لأ، أغيّر الوقت'), false, '✏️'), (tr('Yes, save it', 'أيوه، احفظ'), true, '🔒')],
+      );
+      if (sure != true || !mounted) return;
+    }
     setState(() {
       busy = true;
       error = null;
@@ -411,9 +432,12 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 style: const TextStyle(color: grey, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 2),
-              Text(
-                value,
-                style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: navy),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  clockTime(value),
+                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: navy),
+                ),
               ),
             ],
           ),
@@ -478,12 +502,21 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                         timeBox(tr('To', 'لحد'), end, false),
                       ],
                     ),
-                    if (overnight)
+                    if (start != end)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
-                          tr('Ends the next morning', 'بيخلص تاني يوم الصبح'),
-                          style: const TextStyle(color: grey, fontWeight: FontWeight.w700),
+                          [
+                            tr(
+                              'Locked for ${hoursWords(lockedMinutes(start, end))}',
+                              'مقفول ${hoursWords(lockedMinutes(start, end))}',
+                            ),
+                            if (overnight) tr('ends the next day', 'بيخلص تاني يوم'),
+                          ].join(' · '),
+                          style: TextStyle(
+                            color: lockedMinutes(start, end) > _longLock ? red : grey,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     const SizedBox(height: 18),

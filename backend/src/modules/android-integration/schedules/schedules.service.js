@@ -3,11 +3,19 @@
 
 import { prisma } from "../../../lib/prisma.js";
 import { AppError } from "../../../utils/AppError.js";
+import { scheduleActiveNow } from "../../../utils/time.js";
 import { getOwnChild } from "../../children/children.service.js";
 import { policyChanged } from "../screen-time/screen-time.service.js";
 
 const MAX_SCHEDULES = 6;
 const fields = { id: true, name: true, icon: true, days: true, start: true, end: true, enabled: true };
+
+// -> The parent opened the phone during this schedule, then switched it off, moved it or removed it: that opening
+// is over. Without this, switching it on again left the phone open until the old time. A new name changes nothing.
+const same = (v) => String(Array.isArray(v) ? [...v].sort() : v); // the days, in any order
+const endsOpening = (old, data) =>
+  old.enabled && scheduleActiveNow(old) &&
+  ["enabled", "start", "end", "days"].some((k) => data[k] !== undefined && same(data[k]) !== same(old[k]));
 
 const ownSchedule = async (parentId, childId, scheduleId) => {
   await getOwnChild(parentId, childId);
@@ -35,12 +43,12 @@ export const update = async (parentId, childId, scheduleId, data) => {
   if ((data.start ?? old.start) === (data.end ?? old.end))
     throw new AppError(400, "VALIDATION_ERROR", "Start and end can't be the same");
   const s = await prisma.schedule.update({ where: { id: scheduleId }, data, select: fields });
-  await policyChanged(childId);
+  await policyChanged(childId, { closeOpening: endsOpening(old, data) });
   return s;
 };
 
 export const remove = async (parentId, childId, scheduleId) => {
-  await ownSchedule(parentId, childId, scheduleId);
+  const old = await ownSchedule(parentId, childId, scheduleId);
   await prisma.schedule.delete({ where: { id: scheduleId } });
-  await policyChanged(childId);
+  await policyChanged(childId, { closeOpening: endsOpening(old, { enabled: false }) });
 };
